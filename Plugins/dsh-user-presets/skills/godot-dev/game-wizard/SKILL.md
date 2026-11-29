@@ -26,8 +26,9 @@ description: "游戏开发一条龙向导 从零做游戏 小白新手 2048 贪�
 ## 阶段机(顺序执行,每阶段 gate 不过不进下一阶段)
 
 ### S0 连接(硬前提)
-- godot-ai 是「编辑器插件 + bridge」架构:**必须先让用户打开 Godot 编辑器并载入目标项目**(godot_ai 插件已启用);
-- gate:`mcp__godot-ai__editor_state` 返回在线状态(含项目路径);不可用则请用户开编辑器,**不要盲目重试**;
+- godot-ai 是「编辑器插件 + bridge」架构,编辑器相关操作需要 Godot 编辑器载入目标项目(godot_ai 插件已启用);
+- 编辑器不在线或项目还不存在时:先走 `godot-project-bootstrap`(建骨架→播种→agent 后台拉起编辑器→收养确认)再回到本阶段;agent 自拉失败才请用户手动打开;
+- gate:`mcp__godot-ai__editor_state` 返回在线状态(含项目路径);自拉仍不可用则请用户开编辑器,**不要盲目重试**;
 - 引擎未装的情况:引导用户从官方 releases 安装(Godot 4.7.2 .NET 已预装于 `D:/Tools/GoDot/Godot_v4.7.2/`)。
 
 ### S1 造(在编辑器里搭出可玩 demo)

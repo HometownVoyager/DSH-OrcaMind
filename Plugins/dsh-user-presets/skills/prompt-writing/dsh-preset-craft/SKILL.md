@@ -123,7 +123,7 @@ description: DSH 元层面方法论——现代 DSH 预设（Cordis Bundle Patch
    - 验证 YAML 语法是否合法；
    - 检查随身技能目录是否存在且路径正确；
    - 跑 preset roster 全量探针（从工作区根执行）：
-     `Dependency/nodejs/node.exe source/apps/cli/lib/bin.js web --patch Archive/scripts/probe-preset-roster.patch.yml --port 3099 --no-open`
+     `Dependency/nodejs/node.exe source/apps/cli/lib/bin.js web --patch Others/Archive/scripts/probe-preset-roster.patch.yml --port 3099 --no-open`
      逐行打印 `ROSTER <id> ok|BROKEN` 与 `ROSTER_BROKEN` 计数后自行退出；**BROKEN 必须为 0**，非 0 时该行会带上挂载失败原因，照原因修声明行本身；
    - 通过 DSH Web 界面选择器确认新预设是否正常显示并在新会话中测试。
 

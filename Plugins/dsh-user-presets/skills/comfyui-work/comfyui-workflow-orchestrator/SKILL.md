@@ -13,7 +13,7 @@ description: "ComfyUI 工作流总调度规范：四阶段推进（提示词指�
 
 ### 阶段一：提示词指导查核（先查现有指导）
 1. 用户提出生图需求并指定（或涉及）特定生成模型时，**先检查本地是否有该模型的提示词指南**：
-   - 检查预设技能库（如 `moss-image-guide`、`Workflows/` 目录说明文档）。
+   - 检查预设技能库（如 `moss-image-guide`、`Others/Workflows/` 目录说明文档）。
    - 检查工作区历史记录或相关配置文档。
 2. 明确该模型的提示词特性：
    - 支持语言（例如 MOSS-Image 原生支持中文自然语言；SD1.5/SDXL/Flux 英文提示词更优等）。
@@ -36,7 +36,7 @@ description: "ComfyUI 工作流总调度规范：四阶段推进（提示词指�
      - 使用全局工具 `mcp__image__generate_comfyui`：
        - 原生智能路由：中文或海报文字排版自动路由到 MOSS-Image，英文通用走 Qwen Image 2.1，无上述模型回落 SD1.5；
        - **图生图/图像编辑：传 `input_images`**（1–16 张绝对路径）。工具自动上传参考图、接好 `TextEncodeQwenImage21` 的参考图口并切换 latent；仅 Qwen Image 2.1 管线支持，路由落到 MOSS/SD 时工具直接报错而非静默忽略；
-       - 支持模板直接传参：传入 `workflow_path: "Workflows/moss-image/moss-image-sft-t2i.json"`，工具将自动注入提示词、种子和尺寸，自动完成落盘与会话图片返回。
+       - 支持模板直接传参：传入 `workflow_path: "Others/Workflows/moss-image/moss-image-sft-t2i.json"`，工具将自动注入提示词、种子和尺寸，自动完成落盘与会话图片返回。
    - **深度工作流编排与模板管理**：
      - 使用本预设特有的 `comfy-mcp` 工具集：
        - `mcp__comfyui__search_templates` / `mcp__comfyui__get_template`：查找与下载模板；

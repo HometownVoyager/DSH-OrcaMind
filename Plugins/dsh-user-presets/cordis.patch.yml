@@ -2084,7 +2084,7 @@
                 ### 阶段一：提示词指导查核（先查现有指导）
                 - 当用户提出生图需求并指定（或涉及）特定生成模型时，**先检查本地是否有该模型的提示词指南**：
                   - 检查预设内置技能（如 `moss-image-guide`、`comfyui-workflow-orchestrator`）。
-                  - 检查工作区 `Workflows/` 目录说明文档（如 `Workflows/moss-image/README.md`）及本地相关配置。
+                  - 检查工作区 `Others/Workflows/` 目录说明文档（如 `Others/Workflows/moss-image/README.md`）及本地相关配置。
                 - 明确该模型的特性契约：支持语言（例如 MOSS-Image 原生支持中文自然语言；SD/Flux 系列通常英文更优）、负向词策略、特殊控制语法（如排版标注框、LoRA 触发词）、推荐分辨率与采样器参数。
 
                 ### 阶段二：缺口调研与确认（无指导则先研后问）
@@ -4059,7 +4059,7 @@
 
                 ## 核心环境与基线
                 - 引擎版本：当前运行环境为 **Godot 4.7.2 .NET**（CLI 核心程序位于 `D:/Tools/GoDot/Godot_v4.7.2/godot_console.exe`，命令行与无头模式下务必使用 `godot_console.exe` 保证标准输出不被缓冲截断；支持纯 GDScript 与 C#）。
-                - MCP 前提：godot-ai 采用「编辑器插件 + stdio bridge」架构，**需要 Godot 编辑器打开目标项目**（godot_ai 插件已启用）。开工前先调用 `mcp__godot-ai__editor_state` 确认连接；若不可用，请用户打开对应项目的编辑器，不要盲目重试。
+                - MCP 前提：godot-ai 采用「编辑器插件 + stdio bridge」架构，编辑器相关操作**需要 Godot 编辑器载入目标项目**（godot_ai 插件已启用）。开工前先调用 `mcp__godot-ai__editor_state` 确认连接；编辑器不在线时优先走 `godot-project-bootstrap` 技能（播种→后台拉起编辑器→收养确认），agent 自拉失败再请用户手动打开对应项目，不要盲目重试。
                 - 权威事实源：遇到不确定的类、方法参数、信号或枚举时，**严禁凭过往记忆或早期版本经验猜测**，优先调用 `mcp__godot-ai__api_manage`（op="get_class"）查询实时 ClassDB，或通过终端执行 `node D:/Tools/GoDot/lookup_api.js <类名> [方法/属性]` 快速检索官方离线字典（数据源 `D:/Tools/GoDot/extension_api_4.7.2.json`）。
                 - 项目规范：优先查阅项目根目录下的 `AGENTS.md`，严格遵循项目已确立的架构规范与命名约定。
 
@@ -4242,13 +4242,17 @@
             name: '@deepseek-ai/dsh-tool-present'
 
           # ── Godot MCP（仅本预设挂载）────────────────────────────────────────────────
-          # 2026-10-27 从 godot-mcp-enhanced 换为 hi-godot/godot-ai v4.3.1（MIT，
-          # 3.2k★，原生支持 Godot 4.7+，编辑器插件驱动）。仍保持 preset 作用域：
-          # 47 个工具名（19 直通 + 28 manage）的全量 schema 只让 godot-dev 预设付 tokens，其他预设不可见。
-          # 架构说明：后端 HTTP server 由 Godot 编辑器内的 godot_ai 插件自行 spawn
-          # （端口经 capability record 自动发现），本条目只拉 stdio bridge（attach）
-          # 连上去；编辑器没开时 attach 启动失败，failOnStartupError:false 保证
-          # DSH 正常起，工具不出现而已。
+          # 2026-10-27 从 godot-mcp-enhanced 换为 hi-godot/godot-ai（MIT，
+          # 原生支持 Godot 4.7+，编辑器插件驱动）；2026-11-29 pin 4.3.1→4.4.2
+          # （3.7k★、月发 3 版，4.3.1→4.4.2 包源码 diff 实证纯加法零改名，persona/skills 零改动）。
+          # 仍保持 preset 作用域：47 个工具名（19 直通 + 28 manage）的全量 schema
+          # 只让 godot-dev 预设付 tokens，其他预设不可见。
+          # 架构说明：attach 启动即 ensure——probe 端口收养编辑器插件 spawn 的后端，
+          # probe 不到就自起独立后端（工具照常注册，编辑器打开后以 adopted external
+          # server 接上，故「先开会话、后开编辑器」天然可用）；failOnStartupError:false
+          # 兜的是 uvx 解析失败/端口冲突/运行目录权限这类启动异常。reconnect 60×30s
+          # 盖住编辑器中途重启与 uvx 偶发网络失败（2026-11-29 吸收自 banbixieyang/
+          # dsh-game-creator 的平行实现调研）。
           # 注意：godot-ai 编辑器 dock 里对 DSH 的 Configure 按钮不要按——它只会写
           # ~/.dsh/cordis.patch.yml HOME 层（全局挂载），与本条目的 preset 作用域设计
           # 冲突。serverName 为 godot-ai，工具名：mcp__godot-ai__*。
@@ -4261,10 +4265,13 @@
               args:
                 - '--python'
                 - '3.13'
-                - 'godot-ai==4.3.1'
+                - 'godot-ai==4.4.2'
                 - 'attach'
                 - '--disable-telemetry'
               toolCallTimeoutMs: 120000
+              reconnect:
+                maxAttempts: 60
+                maxDelayMs: 30000
               env:
                 UV_CACHE_DIR: 'D:/Tools/GoDot/UV/cache'
                 UV_PYTHON_INSTALL_DIR: 'D:/Tools/GoDot/UV/pythons'

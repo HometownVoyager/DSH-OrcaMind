@@ -42,7 +42,7 @@ MOSS-Image 是 OpenMOSS 团队开源的 5B 单流 DiT 图像生成模型，原�
 
 ## 4. 工作流模板位置
 
-- 本地工作流库：`Workflows/moss-image/`
+- 本地工作流库：`Others/Workflows/moss-image/`
   - `moss-image-sft-t2i.json`（SFT 文生图，推荐）
   - `moss-image-base-t2i.json`（Base 文生图）
   - `moss-image-layout-t2i.json`（版面与文字引导文生图）
@@ -75,6 +75,6 @@ python "D:/Tools/DeepSeek Harness/Plugins/dsh-user-presets/skills/comfyui-work/m
 
 1. **直接调用 `generate_comfyui`（最推荐）**：
    - 纯中文提示词自动选路 MOSS-Image，自动设置推荐参数（步数 25、CFG 2.5、er_sde+simple、SLG 22 层跳层）。
-   - 或显式指定模板：`generate_comfyui(prompt="...", workflow_path="Workflows/moss-image/moss-image-sft-t2i.json")`。
+   - 或显式指定模板：`generate_comfyui(prompt="...", workflow_path="Others/Workflows/moss-image/moss-image-sft-t2i.json")`。
 2. **通过 `comfy-mcp` 的 `run_workflow`**：
-   - 调用 `mcp__comfyui__run_workflow(workflow_path="D:/Tools/DeepSeek Harness/Workflows/moss-image/moss-image-sft-t2i.json", wait=True)`。
+   - 调用 `mcp__comfyui__run_workflow(workflow_path="D:/Tools/DeepSeek Harness/Others/Workflows/moss-image/moss-image-sft-t2i.json", wait=True)`。

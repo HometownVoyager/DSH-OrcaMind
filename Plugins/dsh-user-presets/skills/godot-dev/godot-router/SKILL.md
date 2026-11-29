@@ -14,6 +14,7 @@ description: "godot-mcp skill 路由器 不确定用哪个流程 入口匝道 �
 - [ ] 2. 不确定怎么改 → 用 `game_manage` / `node_get_properties` 读真实状态，不要纸面猜
 
 **入口匝道（按任务类型分流）**：
+- [ ] 从零新建项目 / 打开已有项目开工（播种+拉编辑器+收养确认）→ `godot-project-bootstrap`
 - [ ] E2E 测试 / 模拟输入 / 回归测试 → `godot-runtime-e2e`
 - [ ] 动画/动效不对劲（卡顿/无弹性/方向反）→ `godot-tween-taste`
 - [ ] 视觉验证（操作前后截图对比）→ `screenshot-verify`

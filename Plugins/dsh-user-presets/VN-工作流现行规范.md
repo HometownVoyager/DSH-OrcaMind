@@ -73,7 +73,7 @@ B 区「进度记录」：只追加、不改写或删除既有行。
 
 ## 7. 改动与验证
 
-- 2026-11-10 改动前备份：`Archive/Plugins/dsh-user-presets-slim-20261110-slim/`（原 `cordis.patch.yml` + 8 个 skills 目录）。
+- 2026-11-10 改动前备份：`Archive/Plugins/dsh-user-presets-slim-20261110-slim/`（原 `cordis.patch.yml` + 8 个 skills 目录；已随 2026-11-17 归档清理删除）。
 - 装配：bundle 以 `link:` 挂在 profile，磁盘内容已更新；**必须开新会话或重启 DSH** 才会挂载新修订。
-- 验证用例见 `Reports/预设约束互博成因与治理方案-20261110.md` §6 方案 D（5 条对照 prompt，重点看思考长度与工具调用数是否下降）。
-- 2026-11-10 第二轮复查后修复：统一 `anchors.md` 四节定义、收敛核查范围、清除阶段 skill 的末位 `ask_user_question` / 绝对确认句 / 硬门无豁免 / 悬空章节号，并建立 `skills/_SYNC-POLICY.md` 同源副本登记；详见 [治理后复查](../../Reports/预设约束互博治理后复查-20261110.md)。
+- 验证用例见 `Others/Reports/预设约束互博成因与治理方案-20261110.md` §6 方案 D（5 条对照 prompt，重点看思考长度与工具调用数是否下降）。
+- 2026-11-10 第二轮复查后修复：统一 `anchors.md` 四节定义、收敛核查范围、清除阶段 skill 的末位 `ask_user_question` / 绝对确认句 / 硬门无豁免 / 悬空章节号，并建立 `skills/_SYNC-POLICY.md` 同源副本登记；详见 [治理后复查](../../Others/Reports/预设约束互博治理后复查-20261110.md)。

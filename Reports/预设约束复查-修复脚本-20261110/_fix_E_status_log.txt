@@ -1,3 +1,0 @@
-==== E_status ====
-total replacements: 3 across 1 files
-    3  README.md

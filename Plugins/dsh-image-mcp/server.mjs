@@ -893,7 +893,7 @@ async function generateViaComfy(args) {
     if (!Array.isArray(template) && (Array.isArray(template.nodes) || Array.isArray(template.links))) {
       throw new Error(
         `${tplPath} 是 ComfyUI 界面导出格式（含 nodes/links），不是 API 格式，无法提交给 /prompt。` +
-        '请在 ComfyUI 里用「Save (API Format)」重新导出，或改用 Workflows/ 下的 API 格式模板（如 Workflows/moss-image/moss-image-sft-t2i.json）。',
+        '请在 ComfyUI 里用「Save (API Format)」重新导出，或改用 Others/Workflows/ 下的 API 格式模板（如 Others/Workflows/moss-image/moss-image-sft-t2i.json）。',
       );
     }
 
@@ -1171,7 +1171,7 @@ const COMFY_PARAMS = {
       items: { type: 'string' },
       description: '可选：参考图路径（绝对路径，1-16 张）。传入即进入图生图/图像编辑模式：图片会自动上传到 ComfyUI 并接到 TextEncodeQwenImage21 的参考图口。目前仅 Qwen Image 2.1 管线支持，MOSS-Image 与 SD1.5 不支持参考图。',
     },
-    workflow_path: { type: 'string', description: '可选：自定义工作流 JSON 路径（支持绝对路径或相对工作区根路径，如 Workflows/moss-image/moss-image-sft-t2i.json）。提供时优先执行该工作流' },
+    workflow_path: { type: 'string', description: '可选：自定义工作流 JSON 路径（支持绝对路径或相对工作区根路径，如 Others/Workflows/moss-image/moss-image-sft-t2i.json）。提供时优先执行该工作流' },
     ...SAVE_PARAMS,
   },
   required: ['prompt'],

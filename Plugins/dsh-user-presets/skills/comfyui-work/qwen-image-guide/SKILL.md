@@ -26,7 +26,7 @@ Qwen Image 2.1 是通义开源的高质量图像生成模型，具备极高的�
 
 ## 3. 工作流模板位置
 
-- 本地工作流库：`Workflows/qwen-image/`
+- 本地工作流库：`Others/Workflows/qwen-image/`
   - `qwen-image-2.1-t2i.json`（标准 40 步，精细高品质）
   - `qwen-image-2.1-turbo-t2i.json`（Turbo 8 步，极速生图）
 
@@ -83,5 +83,5 @@ Qwen Image 2.1 的图像编辑走 `TextEncodeQwenImage21` 的 **`images` 自动�
 1. **文生图（推荐）**：直接 `generate_comfyui(prompt="...")`，英文提示词自动路由到 Qwen Image 2.1
    （本机有 Turbo 权重时优先 Turbo 8 步），自动注入参数、种子并完成落盘。
 2. **图像编辑（推荐）**：`generate_comfyui(prompt="...", input_images=[...])`，自动上传参考图并接管构图。
-3. **指定模板**：`generate_comfyui(prompt="...", workflow_path="Workflows/qwen-image/qwen-image-2.1-t2i.json")`。
+3. **指定模板**：`generate_comfyui(prompt="...", workflow_path="Others/Workflows/qwen-image/qwen-image-2.1-t2i.json")`。
 4. **需要官方 PE 提示词增强环节**：才需经 `comfy-mcp` 走官方 image edit 模板（依赖 `pe_i2i` 权重）。

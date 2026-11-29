@@ -1,3 +1,5 @@
+> **自用声明**：本仓是 [DSH-OrcaMind](https://github.com/HometownVoyager/DSH-OrcaMind) 个人工作区的自研插件独立发布仓，与 deepseek-ai 官方无关。路径按本机硬编码（Windows，工作区根 `D:\Tools\DeepSeek Harness`），不保证开箱即用；`*.local.json` 凭据文件不入库，缺失时按 README 说明重建。
+
 # dsh-image-mcp
 
 DSH 生图 MCP 服务器（stdio，零依赖单文件 `server.mjs`）。给 DSH 里**所有**模型（Gemini / Claude / DeepSeek / Qwen / GLM……）提供本机 ComfyUI 生图工具：

@@ -1,217 +1,26 @@
 #!/usr/bin/env node
 // dsh-image-mcp —— DSH 生图 MCP 服务器（stdio, 零依赖）
 // 工具：
-//   generate_nano_banana_2      NB 2.1 完整版：先试 gemini-nano-banana-2.1（2026-10-06 GA，后端尚未推送），
-//                               再试旧完整版候选，最终回落到后端当前唯一可用的图像模型
-//   generate_nano_banana_2_lite NB2 Lite：gemini-3.1-flash-image（实测可用）
-//   generate_comfyui            本机 ComfyUI（自动优先 Qwen Image 2.1 工作流，也支持 SD1.5 checkpoint）
-// 所有工具都支持 save_dir / filename 参数把成图落到指定位置（相对路径以 DSH 工作区根为基准）。
+//   generate_comfyui            本机 ComfyUI（auto 智能路由 MOSS-Image / Qwen Image 2.1 / SD1.5，
+//                               支持最多 16 张参考图的图像编辑与外部工作流模板）
+// 支持 save_dir / filename 参数把成图落到指定位置（相对路径以 DSH 工作区根为基准）。
+// 在线生图路线（Antigravity NB2 / NB2 Lite）已于 2026-11-29 整体下线移除。
 // 环境变量：
-//   DSH_IMAGE_CRED_PATH      Antigravity OAuth 凭据 JSON（默认 DSH_HOME/storages/antigravity-oauth.json）
-//   DSH_IMAGE_ENDPOINTS      逗号分隔的 CloudCode 端点（默认官方生产 + sandbox）
-//   DSH_IMAGE_NB2_MODELS     完整版 NB2 模型 ID 链（逗号分隔，最后一个是回落）
-//   DSH_IMAGE_LITE_MODELS    Lite 模型 ID 链
-//   DSH_IMAGE_BASE_DIR       相对 save_dir 的基准目录（默认 DSH 工作区根，即本文件的上两级）
 //   DSH_IMAGE_SAVE_DIR       默认落盘目录（save_dir 未指定时用；默认 我的图片\DSH-Images）
 //   DSH_IMAGE_COMFY_URL      ComfyUI 地址（默认自动尝试 127.0.0.1:8000 / 8188）
 //   DSH_IMAGE_COMFY_WORKFLOW API 格式工作流模板；字符串占位符 %prompt% %negative_prompt% %checkpoint%
 //                            与数值占位符 %width% %height% %steps% %cfg% %seed% %batch%（写法见 README）
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve, extname, isAbsolute, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { randomUUID } from 'node:crypto';
 
 const log = (...a) => process.stderr.write(`[dsh-image-mcp] ${a.join(' ')}\n`);
 
-// ---------- Antigravity OAuth（与 dsh-antigravity 插件同一套凭据） ----------
-// 2026-11-17 起凭据不再内嵌：读本目录 oauth-client.local.json（不入库）或环境变量。
-// 客户端凭据是 Antigravity IDE 自带的公共 client 身份，用户令牌仍存 antigravity-oauth.json，不受影响。
-
-const OAUTH_LOCAL = (() => {
-  try {
-    return JSON.parse(
-      readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'oauth-client.local.json'), 'utf8'),
-    );
-  } catch {
-    return {};
-  }
-})();
-const CLIENT_ID = process.env.DSH_IMAGE_CLIENT_ID || OAUTH_LOCAL.clientId || '';
-const CLIENT_SECRET = process.env.DSH_IMAGE_CLIENT_SECRET || OAUTH_LOCAL.clientSecret || '';
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-
-const ENDPOINTS = (process.env.DSH_IMAGE_ENDPOINTS || '')
-  .split(',').map((s) => s.trim()).filter(Boolean).length > 0
-  ? (process.env.DSH_IMAGE_ENDPOINTS || '').split(',').map((s) => s.trim()).filter(Boolean)
-  : ['https://cloudcode-pa.googleapis.com', 'https://daily-cloudcode-pa.sandbox.googleapis.com'];
-
-const NB2_CHAIN = (process.env.DSH_IMAGE_NB2_MODELS || 'gemini-nano-banana-2.1,gemini-3.1-pro-image,gemini-3-pro-image-preview,gemini-3.1-flash-image')
-  .split(',').map((s) => s.trim()).filter(Boolean);
-const LITE_CHAIN = (process.env.DSH_IMAGE_LITE_MODELS || 'gemini-3.1-flash-image').split(',').map((s) => s.trim()).filter(Boolean);
-
 const BASE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'); // DSH 工作区根
 const SAVE_DIR = process.env.DSH_IMAGE_SAVE_DIR || join(homedir(), 'Pictures', 'DSH-Images');
-
-const credPath = () =>
-  process.env.DSH_IMAGE_CRED_PATH ||
-  join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'storages', 'antigravity-oauth.json');
-
-let creds = null;
-function loadCreds() {
-  if (!creds) {
-    const p = credPath();
-    if (!existsSync(p)) throw new Error('找不到 Antigravity OAuth 凭据：' + p);
-    creds = JSON.parse(readFileSync(p, 'utf8'));
-  }
-  return creds;
-}
-
-async function refreshToken() {
-  const c = loadCreds();
-  const res = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: CLIENT_ID,
-      client_secret: CLIENT_SECRET,
-      refresh_token: c.refresh,
-      grant_type: 'refresh_token',
-    }),
-  });
-  if (!res.ok) throw new Error(`OAuth 刷新失败 ${res.status}：${(await res.text()).slice(0, 200)}`);
-  const data = await res.json();
-  c.access = data.access_token;
-  c.expires = Date.now() + (Number(data.expires_in) || 3600) * 1000;
-  try {
-    writeFileSync(credPath(), JSON.stringify(c, null, 2));
-  } catch (e) {
-    log('凭据回写失败（不影响本次调用）:', e.message);
-  }
-  return c.access;
-}
-
-async function ensureToken() {
-  const c = loadCreds();
-  if (!c.refresh) throw new Error('凭据缺少 refresh token，请在 DSH 设置里重新登录 Antigravity');
-  if (c.access && typeof c.expires === 'number' && c.expires > Date.now() + 120000) return c.access;
-  return refreshToken();
-}
-
-// ---------- CloudCode 生图（streamGenerateContent SSE） ----------
-
-const SAFETY = ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT', 'CIVIC_INTEGRITY'].map(
-  (c) => ({ category: `HARM_CATEGORY_${c}`, threshold: 'OFF' }),
-);
-
-const MIME_BY_EXT = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-};
-
-function buildBody(projectId, model, prompt, opts) {
-  const parts = [{ text: prompt }];
-  for (const p of opts.inputImages || []) {
-    const mime = MIME_BY_EXT[extname(p).toLowerCase()];
-    if (!mime) throw new Error(`不支持的输入图片格式：${p}（仅 png/jpg/webp）`);
-    const buf = readFileSync(p);
-    if (buf.length > 10 * 1024 * 1024) throw new Error(`输入图片过大（>10MB）：${p}`);
-    parts.push({ inlineData: { data: buf.toString('base64'), mimeType: mime } });
-  }
-  return {
-    project: projectId,
-    model,
-    request: {
-      contents: [{ role: 'user', parts }],
-      generationConfig: {
-        responseModalities: ['TEXT', 'IMAGE'],
-        imageConfig: { aspectRatio: opts.aspectRatio || '1:1', imageSize: opts.resolution || '1K' },
-      },
-      safetySettings: SAFETY,
-    },
-    requestType: 'agent',
-    userAgent: 'antigravity',
-    requestId: `req_${Date.now()}_${randomUUID().slice(0, 8)}`,
-  };
-}
-
-function extractImageFromSse(raw) {
-  let textSeen = '';
-  for (const line of raw.split('\n')) {
-    if (!line.startsWith('data: ')) continue;
-    const payload = line.slice(6);
-    if (payload === '[DONE]') continue;
-    let data;
-    try {
-      data = JSON.parse(payload);
-    } catch {
-      continue;
-    }
-    if (data.error) throw new Error(`后端返回错误 ${data.error.code}：${String(data.error.message).slice(0, 300)}`);
-    for (const cand of data.response?.candidates || []) {
-      for (const part of cand.content?.parts || []) {
-        const inl = part.inlineData;
-        if (inl?.data && String(inl.mimeType || '').startsWith('image/')) {
-          return { mime: inl.mimeType, base64: inl.data };
-        }
-        if (part.text) textSeen += part.text;
-      }
-    }
-  }
-  throw new Error('响应中没有图片' + (textSeen ? `；模型文本：${textSeen.slice(0, 200)}` : ''));
-}
-
-async function generateViaAntigravity(modelChain, prompt, opts) {
-  await ensureToken();
-  const c = loadCreds();
-  const projectId = c.projectId || 'aicode-consumers';
-  const errors = [];
-  let refreshedOnce = false;
-
-  for (const model of modelChain) {
-    for (const endpoint of ENDPOINTS) {
-      let res;
-      const post = () =>
-        fetch(`${endpoint}/v1internal:streamGenerateContent?alt=sse`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${c.access}`, 'Content-Type': 'application/json', 'User-Agent': 'antigravity' },
-          body: JSON.stringify(buildBody(projectId, model, prompt, opts)),
-          signal: AbortSignal.timeout(180000),
-        });
-      try {
-        res = await post();
-      } catch (e) {
-        errors.push(`${model}@${endpoint}: ${e.message}`);
-        continue;
-      }
-      if (res.status === 401 && !refreshedOnce) {
-        refreshedOnce = true;
-        await refreshToken();
-        try {
-          res = await post();
-        } catch (e) {
-          errors.push(`${model}@${endpoint}(retry): ${e.message}`);
-          continue;
-        }
-      }
-      if (!res.ok) {
-        errors.push(`${model}@${endpoint}: HTTP ${res.status} ${(await res.text()).slice(0, 160).replace(/\s+/g, ' ')}`);
-        continue;
-      }
-      try {
-        const img = extractImageFromSse(await res.text());
-        return { ...img, model };
-      } catch (e) {
-        errors.push(`${model}@${endpoint}: ${e.message}`);
-      }
-    }
-  }
-  throw new Error('所有端点/模型都失败了：\n' + errors.map((e) => ' - ' + e).join('\n'));
-}
 
 // ---------- 落盘 ----------
 
@@ -866,7 +675,7 @@ function detectPipelineKinds(graph) {
 }
 
 // 把入参里的参考图路径解析成绝对路径，顺便做数量校验。
-// 与 NB 系列工具一致：接受绝对路径，也接受相对 DSH 工作区根的路径。
+// 接受绝对路径，也接受相对 DSH 工作区根的路径。
 async function resolveRefs(inputImages) {
   if (!inputImages || inputImages.length === 0) return [];
   if (inputImages.length > 16) {
@@ -1130,26 +939,6 @@ const SAVE_PARAMS = {
   },
 };
 
-const IMAGE_PARAMS = {
-  type: 'object',
-  properties: {
-    prompt: { type: 'string', description: '图像描述（生图提示词，建议写清楚主体/风格/构图）' },
-    aspect_ratio: {
-      type: 'string',
-      enum: ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'],
-      description: '宽高比，默认 1:1',
-    },
-    resolution: { type: 'string', enum: ['1K', '2K', '4K'], description: '分辨率档位，默认 1K' },
-    input_images: {
-      type: 'array',
-      items: { type: 'string' },
-      description: '可选：用于编辑/合成的本地图片路径（绝对路径，最多 4 张）',
-    },
-    ...SAVE_PARAMS,
-  },
-  required: ['prompt'],
-};
-
 const COMFY_PARAMS = {
   type: 'object',
   properties: {
@@ -1179,18 +968,6 @@ const COMFY_PARAMS = {
 
 const TOOLS = [
   {
-    name: 'generate_nano_banana_2',
-    description:
-      '用 Nano Banana 2.1（完整版）生成或编辑图片，支持 1K/2K/4K 分辨率。注意：NB 2.1（gemini-nano-banana-2.1）已于 2026-10-06 在公开 API GA，但 Antigravity 后端尚未推送（实测 404）；调用先试 2.1 ID，再试旧完整版候选，最后自动回落到当前唯一可用的 gemini-3.1-flash-image——后端推送后无需改代码即自动用上 2.1。消耗 Antigravity 的 Gemini 额度池。可用 save_dir/filename 指定保存位置。',
-    inputSchema: IMAGE_PARAMS,
-  },
-  {
-    name: 'generate_nano_banana_2_lite',
-    description:
-      '用 Nano Banana 2 Lite（Gemini 3.1 Flash Image，实测可用）生成或编辑图片，速度最快、额度消耗最低。消耗 Antigravity 的 Gemini 额度池。可用 save_dir/filename 指定保存位置。',
-    inputSchema: IMAGE_PARAMS,
-  },
-  {
     name: 'generate_comfyui',
     description:
       '用本机 ComfyUI 生图（需要 ComfyUI 正在运行）。传 input_images 即进入图生图/图像编辑模式（Qwen Image 2.1 走 TextEncodeQwenImage21 的参考图口，最多 16 张）。auto 模式智能路由：中文或海报排版优先走 MOSS-Image（OpenMOSS 5B SFT/Base，25步 er_sde+simple，cfg 2.5），英文或通用生图优先走 Qwen Image 2.1（Turbo 8 步 / 标准 40 步，cfg 1），无上述模型时回落 SD1.5；也支持用 workflow_path 或环境变量 DSH_IMAGE_COMFY_WORKFLOW 加载外部工作流模板。不消耗在线额度。可用 save_dir/filename 指定保存位置。',
@@ -1217,25 +994,6 @@ function savedSummary(saved) {
 }
 
 async function callTool(name, args) {
-  if (name === 'generate_nano_banana_2' || name === 'generate_nano_banana_2_lite') {
-    const chain = name === 'generate_nano_banana_2' ? NB2_CHAIN : LITE_CHAIN;
-    const inputImages = (args.input_images || []).map((p) => resolve(p));
-    const img = await generateViaAntigravity(chain, args.prompt, {
-      aspectRatio: args.aspect_ratio,
-      resolution: args.resolution,
-      inputImages,
-    });
-    const saved = saveImage(img.base64, img.mime, name.replaceAll('_', '-'), args.save_dir, args.filename);
-    return {
-      content: [
-        { type: 'image', data: img.base64, mimeType: img.mime },
-        {
-          type: 'text',
-          text: `已生成（后端模型 ${img.model}，${args.aspect_ratio || '1:1'}，${args.resolution || '1K'}）；已保存：${savedSummary(saved)}`,
-        },
-      ],
-    };
-  }
   if (name === 'generate_comfyui') {
     const comfyArgs = {
       prompt: args.prompt,
@@ -1299,9 +1057,9 @@ function handleMessage(m) {
     result(id, {
       protocolVersion: params?.protocolVersion || '2025-06-18',
       capabilities: { tools: {} },
-      serverInfo: { name: 'dsh-image-mcp', version: '1.3.0' },
+      serverInfo: { name: 'dsh-image-mcp', version: '2.0.0' },
       instructions:
-        '生图工具集：generate_nano_banana_2（完整版 NB2，自动回落）、generate_nano_banana_2_lite（NB2 Lite，实测可用）、generate_comfyui（本机 ComfyUI，auto 智能路由 MOSS-Image / Qwen Image 2.1，支持 workflow_path 模板）。生成结果以图片块返回，可用 save_dir/filename 落到指定目录（相对路径基于 DSH 工作区根）。',
+        '生图工具：generate_comfyui（本机 ComfyUI，auto 智能路由 MOSS-Image / Qwen Image 2.1 / SD1.5，支持 16 张参考图图像编辑与 workflow_path 模板；需要 ComfyUI 正在运行，不消耗在线额度）。生成结果以图片块返回，可用 save_dir/filename 落到指定目录（相对路径基于 DSH 工作区根）。',
     });
     return;
   }
@@ -1332,4 +1090,4 @@ lineReader.on('close', () => process.exit(0));
 process.on('SIGINT', () => process.exit(0));
 process.on('SIGTERM', () => process.exit(0));
 
-log('启动完成；凭据:', credPath(), '; 默认落盘:', SAVE_DIR, '; 工作区基准:', BASE_DIR, '; 端点:', ENDPOINTS.join(', '));
+log('启动完成（v2.0.0，仅本机 ComfyUI）；默认落盘:', SAVE_DIR, '; 工作区基准:', BASE_DIR);

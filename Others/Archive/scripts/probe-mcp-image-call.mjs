@@ -1,5 +1,6 @@
-// 诊断插件：等 MCP 生图工具注册后，直接经 DSH 工具链（ctx.tools.execute）调用一次 NB2 Lite，
+// 诊断插件：等 MCP 生图工具注册后，直接经 DSH 工具链（ctx.tools.execute）调用一次 generate_comfyui，
 // 打印结果摘要（内容块类型/大小/落盘路径）后退出进程——验证 MCP 客户端 callTool 全链路。
+// 注意：2026-11-29 起 image-mcp 仅剩本机 ComfyUI 工具（NB2/NB2 Lite 已移除），本探针需 ComfyUI 正在运行。
 // 用法：node source/apps/cli/lib/bin.js --profile web --patch Others/Archive/scripts/probe-mcp-image-call.patch.yml --port 3099
 export const name = 'mcp-image-call-probe'
 export const inject = ['tools']
@@ -9,7 +10,7 @@ const SAVE_DIR = 'C:/Users/HometownVoyager/AppData/Local/Temp/dsh-mcp-probe'
 export function apply(ctx) {
   const deadline = Date.now() + 150_000
   const tick = async () => {
-    if (ctx.tools.get('mcp__image__generate_nano_banana_2_lite') === undefined) {
+    if (ctx.tools.get('mcp__image__generate_comfyui') === undefined) {
       if (Date.now() > deadline) {
         console.log('MCP_PROBE\ttool not registered in time')
         process.exit(1)
@@ -21,11 +22,11 @@ export function apply(ctx) {
       const controller = new AbortController()
       const result = await ctx.tools.execute({
         callId: 'mcp-image-probe-1',
-        name: 'mcp__image__generate_nano_banana_2_lite',
+        name: 'mcp__image__generate_comfyui',
         arguments: {
           prompt: 'A minimal flat-design icon of a blue whale on a white background, centered, no text',
-          aspect_ratio: '1:1',
-          resolution: '1K',
+          width: 512,
+          height: 512,
           save_dir: SAVE_DIR,
           filename: 'mcp-e2e-probe',
         },

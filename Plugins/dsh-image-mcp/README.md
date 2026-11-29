@@ -1,18 +1,16 @@
 # dsh-image-mcp
 
-DSH 生图 MCP 服务器（stdio，零依赖单文件 `server.mjs`）。给 DSH 里**所有**模型（Gemini / Claude / DeepSeek / Qwen / GLM……）提供三个生图工具：
+DSH 生图 MCP 服务器（stdio，零依赖单文件 `server.mjs`）。给 DSH 里**所有**模型（Gemini / Claude / DeepSeek / Qwen / GLM……）提供本机 ComfyUI 生图工具：
 
 | 工具 | 后端 | 说明 |
 |---|---|---|
-| `mcp__image__generate_nano_banana_2` | Antigravity OAuth | NB 2.1 完整版：先试 `gemini-nano-banana-2.1`（2026-10-06 GA），后端未推送时自动回落到当前唯一可用的图像模型（`gemini-3.1-flash-image`） |
-| `mcp__image__generate_nano_banana_2_lite` | Antigravity OAuth | NB2 Lite（Gemini 3.1 Flash Image），实测可用，速度最快额度消耗最低 |
-| `mcp__image__generate_comfyui` | 本机 ComfyUI HTTP API | 需 ComfyUI 正在运行；**auto 模式智能路由**：中文/海报文字排版优先走 **MOSS-Image**（5B SFT/Base 25步 er_sde+simple，cfg 2.5），英文/通用走 **Qwen Image 2.1**（Turbo 8 步/标准 40 步），无上述模型回落 SD1.5；支持入参 `workflow_path` 或环境变量传入自定义工作流模板 |
+| `mcp__image__generate_comfyui` | 本机 ComfyUI HTTP API | 需 ComfyUI 正在运行；**auto 模式智能路由**：中文/海报文字排版优先走 **MOSS-Image**（5B SFT/Base 25步 er_sde+simple，cfg 2.5），英文/通用走 **Qwen Image 2.1**（Turbo 8 步/标准 40 步），无上述模型回落 SD1.5；支持 1–16 张参考图的图像编辑；支持入参 `workflow_path` 或环境变量传入自定义工作流模板；不消耗在线额度 |
 
 - 协议：MCP stdio（newline-delimited JSON-RPC），由 DSH 内置的 `@deepseek-ai/dsh-mcp-client` 拉起；这不是 cordis 插件，不需要装进 profile 的 node_modules，profile 里一条 `mcp-image` 配置即可
 - 生成结果以**图片块**直接进会话（当前模型需接受图片输入），同时落盘
 - **保存位置**：每个工具都接受 `save_dir`（绝对路径，或相对 DSH 工作区根的相对路径，如 `generated-images`、`Artifact/封面`）和 `filename`；都不传则落 `DSH_IMAGE_SAVE_DIR`（默认 `我的图片\DSH-Images`）
-- Antigravity 路线复用 `.dsh/storages/antigravity-oauth.json` 凭据（与 dsh-antigravity 插件共享，自动刷新 token），消耗**同一个 Gemini 额度池**；生产端点图像 429 时自动切 sandbox 端点
-- NB 2.1（`gemini-nano-banana-2.1`）2026-10-06 已在公开 API GA，但 2026-10-07 实测 Antigravity 后端仍未推送（2.1 及 9 个候选变体全 404）——`generate_nano_banana_2` 做成 ID 链自动回落（2.1 预铺链首），后端推送即自动启用，无需改代码
+
+> **v2.0.0（2026-11-29）**：`generate_nano_banana_2` / `generate_nano_banana_2_lite` 两个 Antigravity 在线生图工具整体下线移除（连同 OAuth/CloudCode 代码路径与 `oauth-client.local.json` 依赖）——后端完整版始终未推送、生产端点恒 429，且 Pro 主号已有合规风险，不再保留每次调用白烧 404 回落链的通路。相关环境变量（`DSH_IMAGE_CRED_PATH` / `DSH_IMAGE_ENDPOINTS` / `DSH_IMAGE_NB2_MODELS` / `DSH_IMAGE_LITE_MODELS`）一并作废。
 
 ## Qwen Image 2.1 工作流（照抄用户 2026-09-22 实测图）
 
@@ -61,11 +59,6 @@ DSH 生图 MCP 服务器（stdio，零依赖单文件 `server.mjs`）。给 DSH 
 
 | 变量 | 默认 | 含义 |
 |---|---|---|
-| `DSH_IMAGE_CRED_PATH` | `DSH_HOME/storages/antigravity-oauth.json` | Antigravity OAuth 凭据 |
-| `DSH_IMAGE_ENDPOINTS` | 官方生产 + sandbox | CloudCode 端点（逗号分隔，按序回落） |
-| `DSH_IMAGE_NB2_MODELS` | `gemini-nano-banana-2.1,gemini-3.1-pro-image,gemini-3-pro-image-preview,gemini-3.1-flash-image` | NB 2.1 完整版的模型 ID 链（链首 404 时逐级回落） |
-| `DSH_IMAGE_LITE_MODELS` | `gemini-3.1-flash-image` | Lite 的模型 ID 链 |
-| `DSH_IMAGE_BASE_DIR` | 本脚本上两级（= DSH 工作区根） | 相对 `save_dir` 的基准目录 |
 | `DSH_IMAGE_SAVE_DIR` | `我的图片\DSH-Images` | `save_dir` 未指定时的落盘目录 |
 | `DSH_IMAGE_COMFY_URL` | 自动试 `127.0.0.1:8000` / `8188` | ComfyUI 地址 |
 | `DSH_IMAGE_COMFY_WORKFLOW` | （无） | API 格式工作流模板路径；占位符 `%prompt%` `%negative_prompt%` `%checkpoint%` `%width%` `%height%` `%steps%` `%cfg%` `%seed%` `%batch%`（数值占位符写成字符串，替换时自动转数字）；模板模式下不自动选路 |

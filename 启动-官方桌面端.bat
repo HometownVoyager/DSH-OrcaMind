@@ -16,8 +16,8 @@ if not exist "node_modules\electron\dist\electron.exe" (
     echo [hint] Downloading Electron via npmmirror...
     set "ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/"
     call node node_modules\electron\install.js
-    if errorlevel 1 (
-        echo [ERROR] Electron download failed.
+    if not exist "node_modules\electron\dist\electron.exe" (
+        echo [ERROR] Electron download failed. Check the output above.
         pause
         exit /b 1
     )

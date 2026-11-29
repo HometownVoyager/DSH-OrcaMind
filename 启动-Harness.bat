@@ -1,9 +1,12 @@
 @echo off
+REM ============================================================
+REM  start DeepSeek Harness web server on port 3080
+REM  Pure ASCII on purpose: no chcp, no codepage dependency, and
+REM  safe to edit with any editor or tool regardless of encoding.
+REM ============================================================
 REM ---- use bundled Node.js/npm/pnpm from Dependency ----
 set "PATH=%~dp0Dependency\nodejs;%PATH%"
 setlocal
-REM ---- force GBK codepage so Chinese text in this file never gets misparsed ----
-chcp 936 >nul
 title DeepSeek Harness
 cd /d "%~dp0"
 
@@ -18,7 +21,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM ---- 已在监听就只开浏览器 ----
+REM ---- if the port is already listening, just open the browser ----
 netstat -ano | findstr LISTENING | findstr /c:":%PORT% " >nul 2>nul
 if not errorlevel 1 (
     echo [hint] Harness already running, opening browser...
@@ -29,12 +32,13 @@ if not errorlevel 1 (
 echo ==============================================
 echo   DeepSeek Harness starting...
 echo   URL: %URL%
-echo   Ctrl+C 停止服务
+echo   Press Ctrl+C to stop the server.
 echo ==============================================
 
-REM ---- 3 秒后自动开浏览器 ----
+REM ---- auto-open browser after 3 seconds ----
 start "" /b powershell -NoProfile -Command "Start-Sleep -Seconds 3; Start-Process '%URL%'"
 
-REM ---- 固定入口：与 OrcaMind 壳共用；源码版/npm 版的判断与依赖补装都在 serve-harness.mjs 里 ----
+REM ---- fixed entry: shared with the OrcaMind shell; source/npm detection
+REM      and dependency bootstrap all live in serve-harness.mjs ----
 node "serve-harness.mjs" --port %PORT%
 pause

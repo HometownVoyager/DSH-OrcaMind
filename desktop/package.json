@@ -9,7 +9,11 @@
   "scripts": {
     "start": "electron .",
     "icon": "node scripts/make-icon.js",
+    "icons": "node scripts/make-icons.js",
     "dist": "electron-builder --win portable"
+  },
+  "dependencies": {
+    "koffi": "^3.4.0"
   },
   "devDependencies": {
     "electron": "^43.4.0",
@@ -32,6 +36,7 @@
       "shell-i18n.client.js",
       "translate.html",
       "tts-service.js",
+      "window-icons.js",
       "desktop.config.json",
       "oauth-client.local.json"
     ],
@@ -42,6 +47,10 @@
       }
     ],
     "asar": true,
+    "asarUnpack": [
+      "node_modules/koffi/**",
+      "node_modules/@koromix/**"
+    ],
     "npmRebuild": false,
     "win": {
       "target": [

@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const ttsService = require('./tts-service');
+const windowIcons = require('./window-icons');
 const { t: i18nT } = require('./shell-i18n');
 
 let currentTtsSettings = null; // 语音朗读设置（语速/音色），在 app.whenReady 后从 userData 读取并在使用时记忆留存
@@ -666,6 +667,18 @@ function assetPath(name) {
     : path.join(__dirname, 'build', name);
 }
 
+// 按当前主题刷新窗口的两处图标（标题栏取与主题相反的一版、任务栏取与主题相同的一版）。
+// 主题切换、窗口重建、以及窗口首次出现 HWND 时都会调用；重复调用是安全的。
+let lastIconSignature = null;
+function syncWindowIcons(force = false) {
+  if (!win || win.isDestroyed()) return;
+  const signature = `${currentTheme}`;
+  if (!force && signature === lastIconSignature) return;
+  lastIconSignature = signature;
+  const result = windowIcons.applyWindowIcons(win, currentTheme, app);
+  log(`[window-icon] theme=${currentTheme} mode=${result.mode} ${result.detail}`);
+}
+
 function ensureWindow() {
   if (win && !win.isDestroyed()) return win;
   win = new BrowserWindow({
@@ -685,6 +698,12 @@ function ensureWindow() {
     },
   });
   win.on('page-title-updated', (e) => e.preventDefault()); // 保持固定标题
+  // 标题栏与任务栏取不同色鲸鱼：Electron 的 setIcon 一次只能给两处同一张图，
+  // 真正分流靠 window-icons 直接发 WM_SETICON（见该文件头部的实测结论）。
+  // HWND 在构造时已存在，先设一次；某些窗口管理动作（改标题、任务栏重建）
+  // 会把图标重置，因此首次显示后再补一次。
+  syncWindowIcons(true);
+  win.once('ready-to-show', () => syncWindowIcons(true));
   // 关闭窗口时按用户选择：彻底退出 or 收进托盘（进程常驻、后端不动）。
   // 重启前端会先置 restartingFrontend=true 并 destroy 旧窗口，这条路径不算用户关窗，跳过。
   win.on('close', (e) => {
@@ -2344,6 +2363,8 @@ ipcMain.on('theme-changed', (_e, { isDark, themeSource }) => {
   nativeTheme.themeSource = themeSource || currentTheme;
   log(`[theme] 主题变更: isDark=${isDark}, themeSource=${themeSource}, currentTheme=${currentTheme}`);
   broadcastShellState({ theme: currentTheme });
+  // 图标跟随主题：标题栏换「与主题相反」的一版、任务栏换「与主题相同」的一版。
+  syncWindowIcons();
   if (win && !win.isDestroyed()) {
     win.setBackgroundColor(currentTheme === 'dark' ? '#181a1f' : '#ffffff');
     if (process.platform === 'win32') {
@@ -2474,6 +2495,8 @@ if (!app.requestSingleInstanceLock()) {
     log(`execPath=${process.execPath} PORTABLE_EXECUTABLE_DIR=${process.env.PORTABLE_EXECUTABLE_DIR || '(未设置)'}`);
     log(`Harness 目录：${findHarnessRoot() || '（未找到）'}`);
     log(`日志文件：${logPath()}`);
+    // 双色鲸鱼能力自检：koffi 缺失时窗口图标会退化为两处同色，写进日志便于排查。
+    log(`[window-icon] ${windowIcons.describe()}，初始主题 ${currentTheme}`);
     // GPU 策略自检：把 Chromium 汇报的实际渲染后端写进日志，便于判断
     // 是否发生了软件渲染回退（gpu_compositing / webgl 为 software 等）。
     try {

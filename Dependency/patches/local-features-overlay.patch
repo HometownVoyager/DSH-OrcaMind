@@ -1,29 +1,98 @@
-#> 本地功能叠加补丁（source 未提交改动的兜底备份，2026-11-24 自 4b399c39a6 = v0.2.3-alpha.2 导出）
-#> 内容: 会话回收站(trash) + session-log 全模型上传开关 + desktop 壳接线 + liveshare 端点表 + acp model-control 等
+#> 本地功能叠加补丁（source 未提交改动的兜底备份, 2026-11-29 自 841f76d3c5 = v0.2.3-alpha.3 导出）
+#> 内容: 会话回收站(trash) + session-log 全模型上传开关 + desktop 壳接线 + liveshare 端点表 + acp model-control 等 (68 文件)
 #> 重放: git -C source apply ../Dependency/patches/local-features-overlay.patch
-#> 本补丁 = 除 llm-pi-ai 之外的全部本地改动（原独立 session 补丁已随路由退役删除）
+diff --git a/apps/desktop/README.i18n.yaml b/apps/desktop/README.i18n.yaml
+index adeb1d9d44..c6d69b97fd 100644
+--- a/apps/desktop/README.i18n.yaml
++++ b/apps/desktop/README.i18n.yaml
+@@ -33,8 +33,8 @@
+   en: 372297005b57a08b
+   zh: 074a635ac17e4362
+ /deepseek-harness-desktop/installation-ownership:
+-  en: b9eff63ca25bb96d
+-  zh: 50feb6af9cb8c54d
++  en: c6404bf2a8e24f3f
++  zh: 431bfd009c54c3b0
+ /deepseek-harness-desktop/installation-ownership/runtime-and-plugin-activation:
+   en: 4951cd3ee659eb33
+   zh: 96bdd6358dad587a
+@@ -45,8 +45,8 @@
+   en: 3918667164e0f93e
+   zh: 2e5c2f8de9e715ee
+ /deepseek-harness-desktop/develop/startup-onboarding:
+-  en: 67dc7ef3e293236a
+-  zh: 1b224db684a2d1d7
++  en: ff44f996d898a3a7
++  zh: c21029f399b916dd
+ /deepseek-harness-desktop/develop/welcome-window-appearance:
+   en: 617a89aeb28131b9
+   zh: 4d84bd5d86501c86
+diff --git a/apps/desktop/README.md b/apps/desktop/README.md
+index c998faaaf0..34c0f4dce1 100644
+--- a/apps/desktop/README.md
++++ b/apps/desktop/README.md
+@@ -163,7 +163,7 @@ The product UI retains Web actions, including "Open In..." through the shared au
+ 
+ Update copy preserves the complete version, including prerelease suffixes, without adding v or V. When no update is available, the dialog title reports the result and the body shows the current version.
+ 
+-Electron chooses typed shell copy in the eight [shipped Client languages](../../packages/client/locale/README.md) from its application locale and falls back to English. The macOS application bundle declares all eight languages in `CFBundleLocalizations`, allowing macOS to match the initial application language to the user’s preferred languages. Saved Client UI language preferences still take precedence for the main interface. Windows NSIS installer resources live in one JSON file per language under `installer/locales/`; packaging generates NSIS strings and discovers the installer language list from these files. All shipped language resources must have matching keys, format placeholders, and command examples; `pnpm run check:i18n` validates them. The native installer test builds and exercises each configured language. Platform account pages and onboarding artwork use English for languages other than Chinese. On Windows, the main document's language updates desktop menus, recovery and update prompts. The repository Client UI i18n gate checks desktop sources.
++Electron chooses typed shell copy in Chinese or English from its application locale: Chinese covers Chinese, Japanese and Korean, and every other language uses English. This mapping also applies to a saved Client UI language preference and to the ordered OS languages. The shell copy is still drawn from the eight [shipped Client languages](../../packages/client/locale/README.md); the other dictionaries remain for Web and non-shell consumers. The macOS application bundle declares all eight languages in `CFBundleLocalizations`, allowing macOS to match the initial application language to the user’s preferred languages. Windows NSIS installer resources live in one JSON file per language under `installer/locales/`; packaging generates NSIS strings and discovers the installer language list from these files. All shipped language resources must have matching keys, format placeholders, and command examples; `pnpm run check:i18n` validates them. The native installer test builds and exercises each configured language. Platform account pages and onboarding artwork use English for languages other than Chinese. On Windows, the main document's language updates desktop menus, recovery and update prompts. The Web boot page reads the document language and shows Chinese or English loading and failure copy. The repository Client UI i18n gate checks desktop sources.
+ 
+ Windows and macOS relay native fullscreen transitions and the state after each page load to the renderer, so overlays can adapt their caption clearance. The Windows Application and Edit entries stay hidden during fullscreen and return when fullscreen ends. The document enters fullscreen only through the Fullscreen API, which frame forwarding offers to plugins; Electron then makes the window fullscreen, and the same relay applies.
+ 
+@@ -225,7 +225,7 @@ Repeated launches and `dsh://open` keep the workspace hidden until the startup c
+ 
+ Desktop checks configured model API-key references after the Host starts and before opening the workspace. With no configured key, the welcome window offers the API-key page. Save and continue writes through the existing credential service using the official DeepSeek provider's configured reference, then opens the workspace. Set up later opens the workspace without saving the draft or a completion setting; the next process launch checks credentials again. Back to sign in returns to the entry and clears the unsaved key and validation message. Buttons keep their labels and block competing actions while saving or opening the workspace. The Desktop preload marker suppresses the Web credential dialog, while retaining the Models settings page and the welcome notice.
+ 
+-The welcome window reads the shared `locale.preference` before it appears. An explicit supported language choice wins; otherwise Desktop picks the first supported OS language and falls back to English. The main UI reads the same preference and OS language order through its isolated preload before mounting. Language changes in Settings update the shell’s current dictionary and menu; automatic selection writes no preference. The welcome window has no language selector.
++The welcome window reads the shared `locale.preference` before it appears. An explicit choice or the first OS language is mapped to Chinese (Chinese, Japanese, Korean) or English (all others). The main UI reads the same preference and OS language order through its isolated preload before mounting. Language changes in Settings update the shell’s current dictionary and menu; automatic selection writes no preference. The welcome window has no language selector.
+ 
+ The browser-login waiting page offers a copy-link action for the current pending authorization, a loading indicator, and cancellation. Clipboard failures leave the copy action available for retry. Copy feedback resets after two seconds; the copied state disables the link until it resets. Welcome text uses Montserrat Light with system fallbacks; large action buttons keep the system font, while text buttons use Montserrat Light. English introductory copy is 24px throughout. Chinese introductory copy is 24px with a 26px product name. Login action buttons are 240px wide with 14px labels. Authorization status headings use 20px Montserrat Regular text. The API-key page uses a 20px heading and a 14px back action, with 84px between the secondary button’s bottom edge and the window bottom.
+ 
+diff --git a/apps/desktop/README.zh.md b/apps/desktop/README.zh.md
+index 926c90c126..281a149f17 100644
+--- a/apps/desktop/README.zh.md
++++ b/apps/desktop/README.zh.md
+@@ -163,7 +163,7 @@ Electron 拥有 `$DSH_HOME/profiles/desktop`。其 `dependencies` 包含 pnpm 
+ 
+ 升级文案完整展示版本号（包括预发布后缀），不额外添加 v 或 V。无可用更新时，弹窗标题显示检查结果，正文显示当前版本。
+ 
+-Electron 根据应用语言选择类型化的八种[内置 Client 语言](../../packages/client/locale/README.zh.md)的 shell 文案，并回退到英文。macOS 应用包通过 `CFBundleLocalizations` 声明支持全部八种语言，让 macOS 根据用户的首选语言匹配初始应用语言。主界面仍优先使用已保存的 Client UI 语言偏好。Windows NSIS 安装器在 `installer/locales/` 下按语言保存独立 JSON 资源；打包从这些文件生成 NSIS 文案和安装器语言清单。全部内置语言资源的键、格式占位符和命令示例必须一致，`pnpm run check:i18n` 负责检查。原生安装器测试逐个构建并验证配置中的语言。账户平台页面和引导插图对中文以外的语言使用英文。在 Windows 上，主文档的语言会更新桌面菜单、恢复与更新提示。仓库 Client UI i18n 检查覆盖桌面端源码。
++Electron 根据应用语言选择中文或英文的类型化 shell 文案：中文涵盖中文、日语和韩语，其他语言一律使用英文。该映射同样适用于已保存的 Client UI 语言偏好与有序的系统语言列表。shell 文案仍取自八种[内置 Client 语言](../../packages/client/locale/README.zh.md)，其余词典保留给 Web 及非 shell 消费者。macOS 应用包通过 `CFBundleLocalizations` 声明支持全部八种语言，让 macOS 根据用户的首选语言匹配初始应用语言。Windows NSIS 安装器在 `installer/locales/` 下按语言保存独立 JSON 资源；打包从这些文件生成 NSIS 文案和安装器语言清单。全部内置语言资源的键、格式占位符和命令示例必须一致，`pnpm run check:i18n` 负责检查。原生安装器测试逐个构建并验证配置中的语言。账户平台页面和引导插图对中文以外的语言使用英文。在 Windows 上，主文档的语言会更新桌面菜单、恢复与更新提示，Web 启动页据此显示中文或英文的加载与失败文案。仓库 Client UI i18n 检查覆盖桌面端源码。
+ 
+ Windows 和 macOS 会在原生全屏切换及每次页面加载后向渲染器同步全屏状态，让浮层调整顶栏避让距离。Windows 的“应用”和“编辑”入口在全屏期间隐藏，退出全屏后恢复。文档只通过 Fullscreen API 进入全屏，帧转发把它提供给插件；Electron 随后让窗口全屏，同样的状态同步随之生效。
+ 
+@@ -225,7 +225,7 @@ API Key 输入框初始为空，并通过 `autocomplete="new-password"` 请求 C
+ 
+ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否已配置。没有已配置的密钥时，欢迎窗口提供 API Key 页面。“保存并继续”通过现有凭证服务写入 DeepSeek 官方提供方配置的引用，然后打开工作区。“稍后配置”打开工作区，但不保存草稿或完成标记；下次进程启动时会重新检查凭证。“返回登录”回到入口并清空未保存的密钥和校验提示。保存或打开工作区期间，按钮保持原文案并禁用竞争操作。Desktop preload 标记使 Web 凭证弹窗不再显示，同时保留模型设置页和欢迎须知。
+ 
+-欢迎窗口在显示前读取共享的 `locale.preference`。用户明确选择的受支持语言优先；否则 Desktop 按系统语言顺序匹配支持的语言，并以英文兜底。主界面在挂载前通过隔离 preload 读取同一偏好和系统语言顺序。在设置中切换语言会更新桌面壳的当前词典和菜单；自动选择不会写入偏好。欢迎窗口不提供语言切换入口。
++欢迎窗口在显示前读取共享的 `locale.preference`。明确选择的语言或第一个系统语言会映射为中文（中文、日语、韩语）或英文（其他语言）。主界面在挂载前通过隔离 preload 读取同一偏好和系统语言顺序。在设置中切换语言会更新桌面壳的当前词典和菜单；自动选择不会写入偏好。欢迎窗口不提供语言切换入口。
+ 
+ 等待浏览器登录时，欢迎页提供当前待授权请求的链接复制入口、加载指示和取消操作；剪贴板写入失败后可以重试复制，复制结果提示在两秒后恢复；已复制状态下链接禁用，恢复后可再次点击。Welcome 文字使用 Montserrat Light 并回退到系统字体，底部大按钮保留系统字体，文字按钮使用 Montserrat Light。英文欢迎正文及产品名均为 24px，中文欢迎正文为 24px、产品名为 26px。登录操作按钮宽 240px，文字为 14px。授权状态标题使用 20px Montserrat Regular 字重。API Key 页的标题为 20px，返回操作为 14px，次级按钮底边距窗口底部 84px。
+ 
 diff --git a/apps/desktop/src/ipc.ts b/apps/desktop/src/ipc.ts
-index 83ebe7415a..e6f3d4682b 100644
+index 974d424922..61bdb89438 100644
 --- a/apps/desktop/src/ipc.ts
 +++ b/apps/desktop/src/ipc.ts
-@@ -44,6 +44,7 @@ export const DESKTOP_IPC = {
-   windowFullscreen: 'dsh-desktop:window-fullscreen',
-   windowsAppearance: 'dsh-desktop:windows-appearance',
-   windowsMenu: 'dsh-desktop:windows-menu',
+@@ -48,6 +48,7 @@ export const DESKTOP_IPC = {
+   sharedTexture: 'dsh-desktop:shared-texture',
+   sharedTextureImported: 'dsh-desktop:shared-texture-imported',
+   sharedTextureReleased: 'dsh-desktop:shared-texture-released',
 +  trashItem: 'dsh-desktop:trash-item',
  } as const
  
  /** Desktop release update state rendered by desktop-owned UI. */
-@@ -102,6 +103,7 @@ export interface DshDesktopProductApi {
-    * @returns `name=value` fields separated by `; `, with no hostname, user name, or serial number.
+@@ -111,6 +112,7 @@ export interface DshDesktopProductApi {
+    * forwarding consumes it for the document's whole life, so plugins use frame forwarding instead.
     */
-   deviceInfo(): Promise<string>
+   readonly textures: SharedTextureClientExport
 +  trashItem(path: string): Promise<void>
    readonly updates: {
      readonly channels: DesktopChannelBridge
      status(): Promise<DesktopUpdatePresentation>
 diff --git a/apps/desktop/src/locale.ts b/apps/desktop/src/locale.ts
-index ea261784b1..929a1ab5f4 100644
+index ea261784b1..2c6d40054a 100644
 --- a/apps/desktop/src/locale.ts
 +++ b/apps/desktop/src/locale.ts
 @@ -59,6 +59,9 @@ export const en = {
@@ -106,11 +175,68 @@ index ea261784b1..929a1ab5f4 100644
  } satisfies DesktopMessages
  
  const dictionaries = { en, zh, ja, es, fr, de, ru, pt }
+@@ -1572,19 +1596,29 @@ export function resolveDesktopLocale(locale: string): DesktopLocale {
+ }
+ 
+ /**
+- * Choose a built-in dictionary from the shared preference, then ordered OS languages.
++ * Map a language tag to the shell's two presentation locales. Chinese covers
++ * zh, ja and ko (Korean has no shipped dictionary); every other language uses
++ * English. Explicit preferences and system languages both pass through here so
++ * the shell only ever presents Chinese or English.
++ * @param locale - Language tag or locale id.
++ * @returns The mapped Desktop locale.
++ */
++export function presentationLocale(locale: string): DesktopLocale {
++  const primary = locale.toLowerCase().split('-')[0]
++  return resolveDesktopLocale(primary === 'zh' || primary === 'ja' || primary === 'ko' ? 'zh' : 'en')
++}
++
++/**
++ * Choose a built-in dictionary from the shared preference, then ordered OS languages,
++ * mapping every language to Chinese (zh/ja/ko) or English (all others).
+  * @param preference - explicit locale.preference, or null when no language was selected.
+  * @param languages - operating-system languages in preference order.
+- * @returns the supported dictionary, falling back to English.
++ * @returns the mapped dictionary, falling back to English.
+  */
+ export function resolveDesktopStartupLocale(preference: string | null, languages: readonly string[]): DesktopLocale {
+-  const selected = preference?.toLowerCase()
+-  if (selected !== undefined && Object.hasOwn(dictionaries, selected)) return resolveDesktopLocale(selected)
+-  for (const language of languages) {
+-    const primary = language.toLowerCase().split('-')[0]
+-    if (primary !== undefined && Object.hasOwn(dictionaries, primary)) return resolveDesktopLocale(primary)
+-  }
+-  return resolveDesktopLocale('en')
++  if (preference !== null) return presentationLocale(preference)
++  for (const language of languages) return presentationLocale(language)
++  return presentationLocale('en')
+ }
+ 
+ /** Replace named placeholders in one locale-owned message. */
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index 291ed08476..beb8628d17 100644
+index c90a1101df..b6f401b501 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
-@@ -261,6 +261,44 @@ function platformLoginUrl(authorizeUrl: string): string {
+@@ -38,7 +38,7 @@ import { installMicrophonePermissions } from './microphone-permissions.ts'
+ import { DesktopBackendController } from './backend-controller.ts'
+ import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
+ import { readDeviceInfo } from './device-info.ts'
+-import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
++import { desktopUpdateReadyConfirmation, formatDesktopMessage, presentationLocale, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
+ import type { DesktopMessages } from './locale.ts'
+ import { claimDesktopSingleInstance } from './single-instance.ts'
+ import { DesktopUpdateCoordinator } from './update-coordinator.ts'
+@@ -96,7 +96,7 @@ const rendererConsole = new RendererConsoleTail()
+ app.setAppLogsPath()
+ 
+ function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
+-  return resolveDesktopLocale(windowsLanguage ?? app.getLocale())
++  return presentationLocale(windowsLanguage ?? app.getLocale())
+ }
+ /** Quit without the task confirmation; the caller has already decided the application must stop. */
+ function quitWithoutConfirmation(): void {
+@@ -265,6 +265,44 @@ function platformLoginUrl(authorizeUrl: string): string {
    return url.href
  }
  
@@ -155,7 +281,7 @@ index 291ed08476..beb8628d17 100644
  function createWindow(preload: string, show = false, primary = false): BrowserWindow {
    const window = new BrowserWindow({
      width: 1280,
-@@ -339,8 +377,11 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
+@@ -343,8 +381,11 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
      window.on('restore', applyBackdrop)
      window.on('show', applyBackdrop)
    }
@@ -168,7 +294,7 @@ index 291ed08476..beb8628d17 100644
      if (isEditable) {
        items.push(
          { role: 'undo', enabled: editFlags.canUndo },
-@@ -349,21 +390,47 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
+@@ -353,21 +394,47 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
          { role: 'cut', enabled: editFlags.canCut },
          { role: 'copy', enabled: editFlags.canCopy },
          { role: 'paste', enabled: editFlags.canPaste },
@@ -222,7 +348,26 @@ index 291ed08476..beb8628d17 100644
      }
    })
    window.webContents.on('will-navigate', (event, url) => {
-@@ -968,6 +1035,13 @@ async function main(): Promise<void> {
+@@ -444,7 +511,7 @@ async function main(): Promise<void> {
+     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
+   const systemLanguages = app.getPreferredSystemLanguages()
+   let locale = windowsLanguage === undefined
+-    ? resolveDesktopStartupLocale(null, systemLanguages) : resolveDesktopLocale(windowsLanguage)
++    ? resolveDesktopStartupLocale(null, systemLanguages) : presentationLocale(windowsLanguage)
+   windowsLanguage = locale.id
+   let mandatoryPolicy: DesktopMandatoryUpdatePolicy | undefined
+   let mandatoryUI: DesktopMandatoryUpdateWindow | undefined
+@@ -839,7 +906,8 @@ async function main(): Promise<void> {
+     if (url.hostname === 'app') {
+       if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
+         || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
+-        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'))
++        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'),
++          currentDesktopLocale().id === 'zh-CN' ? 'zh-CN' : 'en')
+       }
+       if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
+         return Promise.resolve(new Response(null, { status: 503 }))
+@@ -1025,6 +1093,13 @@ async function main(): Promise<void> {
      assertProductSender(event)
      await openUpdatePrompt()
    })
@@ -236,7 +381,7 @@ index 291ed08476..beb8628d17 100644
  
    let configurationPrompt: Promise<void> | undefined
    const showConfigurationError = (): Promise<void> => {
-@@ -1302,9 +1376,8 @@ async function main(): Promise<void> {
+@@ -1366,9 +1441,8 @@ async function main(): Promise<void> {
          { type: 'separator' },
          editItem(currentDesktopLocale().messages.selectAll, 'A', ['control'], 'Ctrl+A'),
        ]
@@ -248,10 +393,10 @@ index 291ed08476..beb8628d17 100644
      })
      ipcMain.on(DESKTOP_IPC.windowsAppearance, (event, _language: unknown, color: unknown, symbolColor: unknown) => {
 diff --git a/apps/desktop/src/preload-app.ts b/apps/desktop/src/preload-app.ts
-index 6b4e989614..6c1099cc23 100644
+index 428266a886..54a91d49b5 100644
 --- a/apps/desktop/src/preload-app.ts
 +++ b/apps/desktop/src/preload-app.ts
-@@ -34,6 +34,7 @@ function createProductApi(): DshDesktopProductApi {
+@@ -35,6 +35,7 @@ function createProductApi(): DshDesktopProductApi {
        }) },
      },
      deviceInfo: () => ipcRenderer.invoke(DESKTOP_IPC.deviceInfo) as Promise<string>,
@@ -259,11 +404,116 @@ index 6b4e989614..6c1099cc23 100644
      keyboard: {
        closeWindow: revision => ipcRenderer.invoke(DESKTOP_IPC.shortcutsCloseWindow, revision) as Promise<void>,
        subscribe: (listener) => {
+diff --git a/apps/desktop/src/web-document.ts b/apps/desktop/src/web-document.ts
+index 41bd08a729..336a33054b 100644
+--- a/apps/desktop/src/web-document.ts
++++ b/apps/desktop/src/web-document.ts
+@@ -9,13 +9,20 @@ const MIME: Readonly<Record<string, string>> = {
+ }
+ const BOOT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>'
+ 
++/** Set the language attribute on the index document's root element. */
++function withHtmlLang(html: string, lang: string): string {
++  if (/<html[^>]*\blang="/u.test(html)) return html.replace(/<html lang="[^"]*"/u, `<html lang="${lang}"`)
++  return html.replace(/<html(?=[ >])/u, `<html lang="${lang}"`)
++}
++
+ /**
+  * Read an application-owned static asset; the index waits for asynchronous Host injections.
+  * @param request - Local application request.
+  * @param root - Packaged Web dist directory.
++ * @param htmlLang - Optional language tag written to the index `<html lang>` for the boot page.
+  * @returns Static response, or a missing/invalid path response.
+  */
+-export async function serveWebDocument(request: Request, root: string): Promise<Response> {
++export async function serveWebDocument(request: Request, root: string, htmlLang?: string): Promise<Response> {
+   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
+   const url = new URL(request.url)
+   let pathname: string
+@@ -29,7 +36,8 @@ export async function serveWebDocument(request: Request, root: string): Promise<
+     throw error
+   }
+   const content = pathname === '/' || pathname === '/index.html'
+-    ? body.toString().replace('<head>', '<head>' + BOOT) : new Uint8Array(body)
++    ? withHtmlLang(body.toString(), htmlLang ?? 'en').replace('<head>', '<head>' + BOOT)
++    : new Uint8Array(body)
+   return new Response(request.method === 'HEAD' ? null : content, {
+     headers: { 'content-type': MIME[extname(target)] ?? 'application/octet-stream' },
+   })
+diff --git a/apps/desktop/tests/locale.spec.ts b/apps/desktop/tests/locale.spec.ts
+index d1de8206f7..2d06adcae3 100644
+--- a/apps/desktop/tests/locale.spec.ts
++++ b/apps/desktop/tests/locale.spec.ts
+@@ -1,6 +1,6 @@
+ import { SHIPPED_LOCALE_IDS } from '../../../scripts/shipped-locales.ts'
+ import { describe, expect, it } from 'vitest'
+-import { en, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale, ja, zh, es, fr, de, ru, pt } from '../src/locale.ts'
++import { en, formatDesktopMessage, presentationLocale, resolveDesktopLocale, resolveDesktopStartupLocale, ja, zh, es, fr, de, ru, pt } from '../src/locale.ts'
+ 
+ describe('desktop locale dictionaries', () => {
+   it('uses the same concise Chinese configuration error in the toast and details', () => {
+@@ -21,10 +21,8 @@ describe('desktop locale dictionaries', () => {
+   it.each([
+     ['es', 'es-MX', es], ['fr', 'fr-CA', fr], ['de', 'de-DE', de],
+     ['ru', 'ru-RU', ru], ['pt', 'pt-BR', pt],
+-  ] as const)('resolves %s, preserves placeholders, and honors saved preferences', (id, tag, messages) => {
++  ] as const)('resolves %s and preserves placeholders', (id, tag, messages) => {
+     expect(resolveDesktopLocale(tag.toUpperCase())).toEqual({ id, messages })
+-    expect(resolveDesktopStartupLocale(id, ['zh-CN']).id).toBe(id)
+-    expect(resolveDesktopStartupLocale(null, ['it-IT', tag, 'en-US']).id).toBe(id)
+     expect(Object.keys(messages)).toEqual(Object.keys(en))
+     for (const key of Object.keys(en) as (keyof typeof en)[]) {
+       const placeholders = (text: string): string[] => (text.match(/\{\w+\}/gu) ?? []).sort()
+@@ -34,7 +32,6 @@ describe('desktop locale dictionaries', () => {
+ 
+   it.each(SHIPPED_LOCALE_IDS)('resolves every shipped language %s without fallback', (id) => {
+     expect(resolveDesktopLocale(id).id).toBe(id === 'zh' ? 'zh-CN' : id)
+-    expect(resolveDesktopStartupLocale(null, [id]).id).toBe(id === 'zh' ? 'zh-CN' : id)
+   })
+ 
+   it('formats named values without consuming unknown placeholders', () => {
+@@ -42,14 +39,32 @@ describe('desktop locale dictionaries', () => {
+       .toBe('plugin@1.2.3 {missing}')
+   })
+ 
+-  it('prefers an explicit supported choice, then the first supported system language', () => {
++  it('maps explicit preferences and system languages to Chinese or English only', () => {
++    expect(presentationLocale('zh').id).toBe('zh-CN')
++    expect(presentationLocale('ja').id).toBe('zh-CN')
++    expect(presentationLocale('ko-KR').id).toBe('zh-CN')
++    expect(presentationLocale('EN').id).toBe('en')
++    expect(presentationLocale('es').id).toBe('en')
++    expect(presentationLocale('fr').id).toBe('en')
++    expect(presentationLocale('de').id).toBe('en')
++    expect(presentationLocale('ru').id).toBe('en')
++    expect(presentationLocale('pt').id).toBe('en')
++    expect(presentationLocale('it').id).toBe('en')
++    expect(presentationLocale('ja').messages).toEqual(zh)
++    expect(presentationLocale('ko').messages).toEqual(zh)
++  })
++
++  it('prefers an explicit choice, then the first system language, under the mapping', () => {
+     expect(resolveDesktopStartupLocale('zh', ['en-US']).id).toBe('zh-CN')
+     expect(resolveDesktopStartupLocale('EN', ['zh-CN']).id).toBe('en')
+-    expect(resolveDesktopStartupLocale(null, ['ja-JP', 'zh-Hant', 'en-US']).id).toBe('ja')
++    expect(resolveDesktopStartupLocale(null, ['ja-JP', 'zh-Hant', 'en-US']).id).toBe('zh-CN')
+     expect(resolveDesktopStartupLocale(null, ['en-US', 'zh-CN']).id).toBe('en')
+-    expect(resolveDesktopStartupLocale(null, ['ja-JP']).id).toBe('ja')
++    expect(resolveDesktopStartupLocale(null, ['ja-JP']).id).toBe('zh-CN')
++    expect(resolveDesktopStartupLocale(null, ['ko-KR']).id).toBe('zh-CN')
++    expect(resolveDesktopStartupLocale(null, ['es-ES']).id).toBe('en')
+     expect(resolveDesktopStartupLocale(null, []).id).toBe('en')
+-    expect(resolveDesktopStartupLocale('ja', ['zh-CN']).id).toBe('ja')
++    expect(resolveDesktopStartupLocale('ja', ['zh-CN']).id).toBe('zh-CN')
++    expect(resolveDesktopStartupLocale('es', ['zh-CN']).id).toBe('en')
+   })
+ 
+ })
 diff --git a/apps/desktop/tests/main-startup.spec.ts b/apps/desktop/tests/main-startup.spec.ts
-index e689f3e672..5b0ff2579c 100644
+index dda2a636e8..1f7b3d0453 100644
 --- a/apps/desktop/tests/main-startup.spec.ts
 +++ b/apps/desktop/tests/main-startup.spec.ts
-@@ -75,6 +75,8 @@ const harness = await vi.hoisted(async () => {
+@@ -85,6 +85,8 @@ const harness = await vi.hoisted(async () => {
    const updateCheck = vi.fn(async (_manual?: boolean): Promise<DesktopUpdateState> => updateState)
    const updateDownload = vi.fn(async (_version: string, _revision?: number): Promise<DesktopUpdateState> => updateState)
    const updateInstall = vi.fn(async (_version: string, _revision?: number): Promise<DesktopUpdateState> => updateState)
@@ -272,7 +522,7 @@ index e689f3e672..5b0ff2579c 100644
    const popup = vi.fn<(options: { window: FakeWindow; x?: number; y?: number; callback?: () => void }) => void>()
    const menuBuilder = vi.fn<(template: MenuItemConstructorOptions[]) => { popup: typeof popup }>(() => ({ popup }))
    const menu = Object.assign(menuBuilder, { buildFromTemplate: menuBuilder, setApplicationMenu: vi.fn() })
-@@ -95,6 +97,7 @@ const harness = await vi.hoisted(async () => {
+@@ -105,6 +107,7 @@ const harness = await vi.hoisted(async () => {
        setIgnoreMenuShortcuts: vi.fn(),
        focus: vi.fn(),
        sendInputEvent: vi.fn(),
@@ -280,7 +530,7 @@ index e689f3e672..5b0ff2579c 100644
        send: vi.fn((channel: string, state: { policy?: { blocking: boolean } }) => {
          if (channel === 'dsh-desktop:mandatory-state' && state.policy?.blocking) policyBlocked.resolve()
        }),
-@@ -254,6 +257,8 @@ const harness = await vi.hoisted(async () => {
+@@ -266,6 +269,8 @@ const harness = await vi.hoisted(async () => {
      dialog: { showOpenDialog: vi.fn(), showErrorBox: vi.fn(), showMessageBox: vi.fn() },
      openExternal: vi.fn(async () => {}),
      showItemInFolder: vi.fn(),
@@ -289,7 +539,7 @@ index e689f3e672..5b0ff2579c 100644
      protocolHandle: vi.fn<(scheme: string, handler: (request: Request) => Response | Promise<Response>) => void>(),
      applyRelease: vi.fn(() => { preparing.resolve(); return prepared.promise }),
      disableAllPlugins: vi.fn(async () => {
-@@ -294,6 +299,8 @@ const harness = await vi.hoisted(async () => {
+@@ -307,6 +312,8 @@ const harness = await vi.hoisted(async () => {
        updateInstall.mockReset().mockImplementation(async () => updateState)
        nativeTheme.removeAllListeners()
        nativeTheme.themeSource = 'system'; nativeTheme.shouldUseDarkColors = false
@@ -298,7 +548,7 @@ index e689f3e672..5b0ff2579c 100644
        preparing = deferred(); prepared = deferred(); hostStarted = deferred()
        navigated = deferred(); dialogShown = deferred(); quitCompleted = deferred()
        policyBlocked = deferred()
-@@ -320,7 +327,8 @@ vi.mock('electron', () => ({
+@@ -333,7 +340,8 @@ vi.mock('electron', () => ({
    BrowserWindow: harness.FakeWindow,
    WebContentsView: harness.FakeView,
    dialog: harness.dialog,
@@ -308,7 +558,7 @@ index e689f3e672..5b0ff2579c 100644
    nativeTheme: harness.nativeTheme,
    ipcMain: {
      on: harness.ipcOn,
-@@ -1346,6 +1354,10 @@ describe('desktop main startup', () => {
+@@ -1401,6 +1409,10 @@ describe('desktop main startup', () => {
      listener(event, 'en', '#1b1b1c', '#f9fafb')
      window.webContents.emit('context-menu', {}, { isEditable: false, selectionText: 'text', editFlags: { canCopy: true } })
      expect(harness.menu.buildFromTemplate).toHaveBeenLastCalledWith([{ role: 'copy', enabled: true, label: 'Copy', accelerator: '' }])
@@ -319,7 +569,7 @@ index e689f3e672..5b0ff2579c 100644
      window.setTitleBarOverlay.mockClear()
      listener(event, 'en', 'url(file:///bad)', '#fff')
      expect(window.setTitleBarOverlay).not.toHaveBeenCalled()
-@@ -1647,7 +1659,7 @@ describe('desktop main startup', () => {
+@@ -1702,7 +1714,7 @@ describe('desktop main startup', () => {
      await import('../src/main.ts')
      await harness.preparing.promise
      const window = harness.windows[0]!
@@ -328,7 +578,7 @@ index e689f3e672..5b0ff2579c 100644
      harness.menu.mockClear()
  
      window.webContents.emit('context-menu', {}, { isEditable: true, selectionText: 'text', editFlags })
-@@ -1655,7 +1667,8 @@ describe('desktop main startup', () => {
+@@ -1710,7 +1722,8 @@ describe('desktop main startup', () => {
        { role: 'undo', enabled: true, accelerator: '' }, { role: 'redo', enabled: false, accelerator: '' },
        { type: 'separator', accelerator: '' },
        { role: 'cut', enabled: true, accelerator: '' }, { role: 'copy', enabled: true, accelerator: '' },
@@ -338,7 +588,7 @@ index e689f3e672..5b0ff2579c 100644
        { role: 'selectAll', enabled: true, accelerator: '' },
      ])
      expect(harness.popup).toHaveBeenCalledWith({ window })
-@@ -1668,6 +1681,112 @@ describe('desktop main startup', () => {
+@@ -1723,6 +1736,112 @@ describe('desktop main startup', () => {
      expect(harness.menu).not.toHaveBeenCalled()
    })
  
@@ -452,10 +702,10 @@ index e689f3e672..5b0ff2579c 100644
      await readyForUpdate()
      const window = harness.windows[0]!
 diff --git a/apps/desktop/tests/preload-app.spec.ts b/apps/desktop/tests/preload-app.spec.ts
-index fa3d2386f0..ee2069bcc0 100644
+index 88b92b957f..ffeea6475e 100644
 --- a/apps/desktop/tests/preload-app.spec.ts
 +++ b/apps/desktop/tests/preload-app.spec.ts
-@@ -93,6 +93,15 @@ it('reads the local machine description only from the application main frame', a
+@@ -97,6 +97,15 @@ it('reads the local machine description only from the application main frame', a
    expect(electron.contextBridge.exposeInMainWorld).toHaveBeenCalledWith('dshDesktop', { protocolVersion: 1 })
  })
  
@@ -471,6 +721,20 @@ index fa3d2386f0..ee2069bcc0 100644
  it('exposes asynchronous boot only to the local application document', async () => {
    vi.stubGlobal('location', new URL('dsh-app://app/'))
    await import('../src/preload-app.ts')
+diff --git a/apps/desktop/tests/web-document.spec.ts b/apps/desktop/tests/web-document.spec.ts
+index b882b3c769..342d9df41e 100644
+--- a/apps/desktop/tests/web-document.spec.ts
++++ b/apps/desktop/tests/web-document.spec.ts
+@@ -21,6 +21,9 @@ it('serves the Web entry and assets without starting or contacting a Host', asyn
+   const response = await serveWebDocument(new Request('dsh-app://app/'), root)
+   const html = await response.text()
+   expect(html.indexOf('Promise.withResolvers()')).toBeLessThan(html.indexOf('assets/entry.js'))
++  expect(html).toContain('<html lang="en">')
++  const localized = await (await serveWebDocument(new Request('dsh-app://app/'), root, 'zh-CN')).text()
++  expect(localized).toContain('<html lang="zh-CN">')
+   expect(await (await serveWebDocument(new Request('dsh-app://app/assets/entry.js'), root)).text()).toContain('entryLoaded')
+   expect(fetch).not.toHaveBeenCalled()
+   expect((await serveWebDocument(new Request('dsh-app://app/%2e%2e%2fprivate'), root)).status).toBe(403)
 diff --git a/packages/acp/acp/src/model-control.ts b/packages/acp/acp/src/model-control.ts
 index 7ca4512ad4..e9751d7b2e 100644
 --- a/packages/acp/acp/src/model-control.ts
@@ -584,7 +848,7 @@ index f463eb99ad..153e4e82cd 100644
 +  })
  })
 diff --git a/packages/api/session-controller/src/client/contract/sessions.ts b/packages/api/session-controller/src/client/contract/sessions.ts
-index c18117cd38..a695c69e61 100644
+index 2826f0ecd5..757c323f9c 100644
 --- a/packages/api/session-controller/src/client/contract/sessions.ts
 +++ b/packages/api/session-controller/src/client/contract/sessions.ts
 @@ -123,6 +123,12 @@ export interface ISessions {
@@ -601,7 +865,7 @@ index c18117cd38..a695c69e61 100644
     * Refresh the Host-authoritative Session list.
     * @returns completion of the current or newly started Session-list refresh.
 diff --git a/packages/api/session-controller/src/client/sessions/service.ts b/packages/api/session-controller/src/client/sessions/service.ts
-index 0a6604f436..4eeae062a6 100644
+index 5ff9684fa9..3f925d4e05 100644
 --- a/packages/api/session-controller/src/client/sessions/service.ts
 +++ b/packages/api/session-controller/src/client/sessions/service.ts
 @@ -409,6 +409,14 @@ export class ClientSessions implements ISessions {
@@ -620,7 +884,7 @@ index 0a6604f436..4eeae062a6 100644
     * Apply one remotely forwarded Session removal.
     * @param sessionId - removed Session identity.
 diff --git a/packages/api/session-controller/src/index.ts b/packages/api/session-controller/src/index.ts
-index 3fb061e585..0899b860e2 100644
+index 39eedbb176..b63e1c8e65 100644
 --- a/packages/api/session-controller/src/index.ts
 +++ b/packages/api/session-controller/src/index.ts
 @@ -17,6 +17,7 @@ import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek
@@ -1255,7 +1519,7 @@ index 9716961e29..6dbb3e2de8 100644
  
  describe('WorkspaceController follow', () => {
 diff --git a/packages/client/ui-settings-session-log/README.i18n.yaml b/packages/client/ui-settings-session-log/README.i18n.yaml
-index 1ae4954c16..c92d2167cd 100644
+index 8ba1c851b8..bacb5bfdda 100644
 --- a/packages/client/ui-settings-session-log/README.i18n.yaml
 +++ b/packages/client/ui-settings-session-log/README.i18n.yaml
 @@ -15,8 +15,8 @@
@@ -1267,13 +1531,13 @@ index 1ae4954c16..c92d2167cd 100644
 +  en: 9010e69a249a9c27
 +  zh: e2a66ee87fc49489
  /deepseek-ai-dsh-client-ui-settings-session-log/understand-the-implementation:
-   en: 573cd565e22a6f6e
+   en: 4c1d962264f31a64
    zh: d214978ce1c43a86
 diff --git a/packages/client/ui-settings-session-log/README.md b/packages/client/ui-settings-session-log/README.md
-index 8da5994678..4f14cedc75 100644
+index 10d6ae2b77..0aa8edd7eb 100644
 --- a/packages/client/ui-settings-session-log/README.md
 +++ b/packages/client/ui-settings-session-log/README.md
-@@ -25,7 +25,7 @@ Use **Upload Session Log when using the official model API** above the version n
+@@ -25,7 +25,7 @@ Use **Upload session log when using the official model API** in **Settings → G
  <a id="use-this-package"></a>
  ## Use this package
  
@@ -1324,7 +1588,7 @@ index b3751d7f0b..e8025a4a7d 100644
  
  .title {
 diff --git a/packages/client/ui-settings-session-log/src/client/UploadRow.tsx b/packages/client/ui-settings-session-log/src/client/UploadRow.tsx
-index 458752156c..6dbf53946a 100644
+index 6d21ebd0de..317decc601 100644
 --- a/packages/client/ui-settings-session-log/src/client/UploadRow.tsx
 +++ b/packages/client/ui-settings-session-log/src/client/UploadRow.tsx
 @@ -13,6 +13,7 @@ export interface UploadInjected {
@@ -1339,8 +1603,8 @@ index 458752156c..6dbf53946a 100644
   * @param props - settings hooks, writer and localized copy.
   * @returns the bottom preference row.
   */
--export function UploadRow({ useUpload, useMutation, setEnabled, t }: PropsRuntime<'settings.general.item'> & Face) {
-+export function UploadRow({ useUpload, useMutation, setEnabled, setAllModelsEnabled, t }: PropsRuntime<'settings.general.item'> & Face) {
+-export function UploadRow({ useUpload, useMutation, setEnabled, t }: PropsRuntime<'settings.general.group.data.item'> & Face) {
++export function UploadRow({ useUpload, useMutation, setEnabled, setAllModelsEnabled, t }: PropsRuntime<'settings.general.group.data.item'> & Face) {
    const upload = useUpload(value => value)
    const busy = useMutation(value => value.busy)
 -  return <div className={css.row}>
@@ -1377,7 +1641,7 @@ index 458752156c..6dbf53946a 100644
  }
  
 diff --git a/packages/client/ui-settings-session-log/src/client/index.ts b/packages/client/ui-settings-session-log/src/client/index.ts
-index c959d1a64d..a60fce8bb8 100644
+index 992f2d1f48..6e92260eeb 100644
 --- a/packages/client/ui-settings-session-log/src/client/index.ts
 +++ b/packages/client/ui-settings-session-log/src/client/index.ts
 @@ -31,6 +31,7 @@ export function apply(ctx: Context): void {
@@ -1387,14 +1651,14 @@ index c959d1a64d..a60fce8bb8 100644
 +    setAllModelsEnabled: enabled => preference.setAllModelsEnabled(enabled),
      dismiss: () => { preference.dismiss() },
    })
-   ctx.effect(() => ctx.configForms.whileServed([namespace], () => ctx.slots.inject('settings.general.item', () =>
+   ctx.effect(() => ctx.configForms.whileServed([namespace], () => ctx.slots.inject('settings.general.group.data.item', () =>
 diff --git a/packages/client/ui-settings-session-log/src/client/locales.ts b/packages/client/ui-settings-session-log/src/client/locales.ts
-index aeb0d22bbd..89f00f0d7c 100644
+index 242c53485f..b09185913d 100644
 --- a/packages/client/ui-settings-session-log/src/client/locales.ts
 +++ b/packages/client/ui-settings-session-log/src/client/locales.ts
 @@ -2,6 +2,8 @@
  export const en = {
-   title: 'Upload Session Log when using the official model API',
+   title: 'Upload session log when using the official model API',
    description: 'Help improve DeepSeek models and products.',
 +  allModelsTitle: 'Upload Session Log when using any model',
 +  allModelsDescription: 'Help improve DeepSeek models and products across all model providers.',
@@ -1503,7 +1767,7 @@ index 044f5402ca..b4d336ca33 100644
    dismiss(): void {
      this.state.update((state) => { state.notice = null })
 diff --git a/packages/client/ui-settings-session-log/tests/apply.client.spec.ts b/packages/client/ui-settings-session-log/tests/apply.client.spec.ts
-index aee231dffc..0ecccc9e06 100644
+index 1effbaafcc..fd0c78c145 100644
 --- a/packages/client/ui-settings-session-log/tests/apply.client.spec.ts
 +++ b/packages/client/ui-settings-session-log/tests/apply.client.spec.ts
 @@ -44,6 +44,8 @@ it('adds the last General row only while served and removes all contributions on
@@ -1627,10 +1891,10 @@ index 4ddc52d85e..2fe0f24954 100644
    expect(set).not.toHaveBeenCalled()
  })
 diff --git a/packages/client/ui-workspace/src/client/contract/slots.ts b/packages/client/ui-workspace/src/client/contract/slots.ts
-index 282091a96e..b91a6e7ce0 100644
+index b0b7218f70..218a3f5411 100644
 --- a/packages/client/ui-workspace/src/client/contract/slots.ts
 +++ b/packages/client/ui-workspace/src/client/contract/slots.ts
-@@ -335,6 +335,8 @@ export type WorkspaceBrowserInjected = {
+@@ -336,6 +336,8 @@ export type WorkspaceBrowserInjected = {
    unarchiveSession: (sessionId: SessionId) => Promise<void>
    /** Adopt a picked host directory as a real Workspace before targeting a Session. */
    createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
@@ -1639,7 +1903,7 @@ index 282091a96e..b91a6e7ce0 100644
  }
  
  /** The browser's declared viewing store handle, shared with the row actions that write view state. */
-@@ -357,6 +359,7 @@ export type RowToast =
+@@ -358,6 +360,7 @@ export type RowToast =
    | { kind: 'archived'; sessionId: SessionId; message?: string; tone?: 'success' | 'warning' }
    | { kind: 'stoppedAndArchived'; sessionId: SessionId; message?: string; tone?: 'success' | 'warning' }
    | { kind: 'readingFailed' }
@@ -1647,7 +1911,7 @@ index 282091a96e..b91a6e7ce0 100644
    | { kind: 'sessionIdCopied' }
    | { kind: 'sessionIdCopyFailed' }
    | { kind: 'pinFailed' }
-@@ -449,6 +452,43 @@ export interface SessionArchiveConfirmInjected {
+@@ -450,6 +453,43 @@ export interface SessionArchiveConfirmInjected {
    stopAndArchiveSession: (sessionId: SessionId) => Promise<void>
  }
  
@@ -1691,7 +1955,7 @@ index 282091a96e..b91a6e7ce0 100644
  /** Fork action share. */
  export interface ForkSessionInjected {
    /** Fork a Session at its last completed turn; the child arrives through the Host list. */
-@@ -521,6 +561,13 @@ export type SessionArchiveConfirmProps =
+@@ -522,6 +562,13 @@ export type SessionArchiveConfirmProps =
    & Omit<SessionArchiveConfirmInjected, 'hooks'>
    & PropsHooks<SessionArchiveConfirmInjected['hooks']>
  
@@ -1706,7 +1970,7 @@ index 282091a96e..b91a6e7ce0 100644
  export type RowToastProps =
    PropsRuntime<'shell.overlay'>
 diff --git a/packages/client/ui-workspace/src/client/index.ts b/packages/client/ui-workspace/src/client/index.ts
-index 1c38a6652d..98d5724cc0 100644
+index 090b9bf13f..9cdd8d3206 100644
 --- a/packages/client/ui-workspace/src/client/index.ts
 +++ b/packages/client/ui-workspace/src/client/index.ts
 @@ -25,7 +25,7 @@ import type { WorkspaceNavigationConfig } from '../types.ts'
@@ -2104,7 +2368,7 @@ index 2316ef503b..e679f58ee5 100644
 +  'actions.trash': 'Mover para a lixeira',
  } satisfies Record<keyof typeof en, string>
 diff --git a/packages/client/ui-workspace/src/client/navigation.ts b/packages/client/ui-workspace/src/client/navigation.ts
-index 9a5aec0e2f..df5710d6e8 100644
+index 07b558e76c..ea41524bf0 100644
 --- a/packages/client/ui-workspace/src/client/navigation.ts
 +++ b/packages/client/ui-workspace/src/client/navigation.ts
 @@ -91,6 +91,12 @@ export interface UiWorkspace {
@@ -2120,7 +2384,7 @@ index 9a5aec0e2f..df5710d6e8 100644
    /**
     * Archive a Session and clear it when it is the current selection.
     * @param sessionId - Session to archive.
-@@ -388,6 +394,17 @@ class UiWorkspaceService extends Service implements UiWorkspace {
+@@ -408,6 +414,17 @@ class UiWorkspaceService extends Service implements UiWorkspace {
      throw new Error(message)
    }
  
@@ -2139,7 +2403,7 @@ index 9a5aec0e2f..df5710d6e8 100644
      await this.workspaces.archiveSession(sessionId, options)
      if (this.mainReference?.sessionId === sessionId) this.clearMain()
 diff --git a/packages/client/ui-workspace/src/client/rows/Rows.tsx b/packages/client/ui-workspace/src/client/rows/Rows.tsx
-index b62bf3a09b..0112c94ee8 100644
+index 00d8862dd5..48f6e89fdb 100644
 --- a/packages/client/ui-workspace/src/client/rows/Rows.tsx
 +++ b/packages/client/ui-workspace/src/client/rows/Rows.tsx
 @@ -36,6 +36,14 @@ const DRAG_PREVIEW_PROPERTIES = [
@@ -2157,16 +2421,16 @@ index b62bf3a09b..0112c94ee8 100644
  /** The standard locale seat, prop-passed from the browser root. */
  type RowTranslate = WorkspaceBrowserProps['t']
  
-@@ -511,7 +519,7 @@ export function SearchResultItem({
+@@ -517,7 +525,7 @@ export function SearchResultItem({
   * @returns the session row.
   */
  export function SessionNodeItem({
--  node, currentId, now, onOpen, onRenameRequest, renderSlot, renderFactorySlot, useContextMenuTarget,
-+  node, currentId, now, onOpen, onRenameRequest, onTrash, renderSlot, renderFactorySlot, useContextMenuTarget,
+-  node, currentId, now, onOpen, onRenameRequest, renderSlot, renderFactorySlot, useContextMenuOpener,
++  node, currentId, now, onOpen, onRenameRequest, onTrash, renderSlot, renderFactorySlot, useContextMenuOpener,
    useContextMenu, onReveal, drag, home, useSessionAccess, t,
  }: {
    useContextMenu: WorkspaceBrowserProps['useContextMenu']
-@@ -523,6 +531,8 @@ export function SessionNodeItem({
+@@ -529,6 +537,8 @@ export function SessionNodeItem({
    onOpen: (id: SessionNode['id']) => void
    /** Open the rename dialog from a title double-click (id + current title); see the function JSDoc for the press precondition. */
    onRenameRequest: (id: SessionNode['id'], currentTitle: string) => void
@@ -2175,7 +2439,7 @@ index b62bf3a09b..0112c94ee8 100644
    /** Scroll this row into view after search navigation, then acknowledge it. */
    onReveal?: (() => void) | undefined
    /** Present on reorderable-list rows so every row can remain a drop target. */
-@@ -575,16 +585,27 @@ export function SessionNodeItem({
+@@ -584,16 +594,27 @@ export function SessionNodeItem({
          drag?.marker === 'before' && css.dropBefore, drag?.marker === 'after' && css.dropAfter,
        )}
        role="treeitem"
@@ -2205,16 +2469,16 @@ index b62bf3a09b..0112c94ee8 100644
 +            onTrash(node.id)
 +          }
 +        }
-       } })}
+       } }, menuOpener)}
        onPointerEnter={marquee.onPointerEnter}
        onPointerLeave={marquee.onPointerLeave}
 diff --git a/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx b/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
-index c1555c682a..f4b5dc1d5c 100644
+index 84d9280a77..8290d08d5d 100644
 --- a/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
 +++ b/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
 @@ -254,7 +254,8 @@ type SessionTreeProps = Pick<
    WorkspaceBrowserProps,
-   'useSessionStatus' | 'startSession' | 'open' | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenu'
+   'useSessionStatus' | 'startSession' | 'open' | 'renderFactorySlot' | 'useContextMenuOpener' | 'useContextMenu'
    | 'insertWorkspaceBefore' | 't' | 'usePanelInfo'
 -  | 'useSessionAccess' | 'useWorkspaceAccess'
 +  | 'useRemoteAccess' | 'useSessionAccess' | 'useWorkspaceAccess'
@@ -2227,7 +2491,7 @@ index c1555c682a..f4b5dc1d5c 100644
    workspaceReady, animationResetKey, usePanelInfo, useSessionAccess, useWorkspaceAccess,
    onSessionRenameRequest,
 +  trashSession,
-   renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu,
+   renderSlot, renderFactorySlot, useContextMenuOpener, useContextMenu,
    insertWorkspaceBefore,
    nestWorkspaces, groupExpansion, setGroupExpanded,
 @@ -613,6 +615,7 @@ function SessionTree({
@@ -2237,14 +2501,14 @@ index c1555c682a..f4b5dc1d5c 100644
 +              onTrash={trashSession}
                renderSlot={renderSlot}
                renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-               useContextMenuTarget={useContextMenuTarget}
+               useContextMenuOpener={useContextMenuOpener}
 @@ -677,6 +680,7 @@ function SessionTree({
  /** The flat "In one list" body: every session is one draggable top-level row. */
  function FlatList({
    list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, useSessionAccess, open, onSessionRenameRequest,
 +  trashSession,
    usePanelInfo, setSessionOrder, workspaceReady, animationResetKey,
-   revealSessionId, onSessionRevealed, renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu, home, t,
+   revealSessionId, onSessionRevealed, renderSlot, renderFactorySlot, useContextMenuOpener, useContextMenu, home, t,
  }: Pick<
 @@ -685,6 +689,7 @@ function FlatList({
    | 'useSessionAccess'
@@ -2252,7 +2516,7 @@ index c1555c682a..f4b5dc1d5c 100644
    | 'onSessionRenameRequest'
 +  | 'trashSession'
    | 'renderSlot'
-   | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenu'
+   | 'renderFactorySlot' | 'useContextMenuOpener' | 'useContextMenu'
    | 'usePanelInfo'
 @@ -746,6 +751,7 @@ function FlatList({
                now={now}
@@ -2261,7 +2525,7 @@ index c1555c682a..f4b5dc1d5c 100644
 +              onTrash={trashSession}
                renderSlot={renderSlot}
                renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-               useContextMenuTarget={useContextMenuTarget}
+               useContextMenuOpener={useContextMenuOpener}
 @@ -912,6 +918,7 @@ export function WorkspaceBrowser({
    useSessionStatus,
    useSessionAccess,
@@ -2278,15 +2542,15 @@ index c1555c682a..f4b5dc1d5c 100644
    createWorkspace,
    searchSessions,
    searchResultLimit,
-@@ -1397,6 +1405,7 @@ export function WorkspaceBrowser({
+@@ -1394,6 +1402,7 @@ export function WorkspaceBrowser({
                  useSessionStatus={useSessionStatus}
                  open={guardedOpen}
                  onSessionRenameRequest={requestSessionRename}
 +                trashSession={trashSession}
                  renderSlot={renderSlot}
                  renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-                 useContextMenuTarget={useContextMenuTarget}
-@@ -1411,11 +1420,13 @@ export function WorkspaceBrowser({
+                 useContextMenuOpener={useContextMenuOpener}
+@@ -1408,11 +1417,13 @@ export function WorkspaceBrowser({
                <SessionTree
                  useSessionAccess={useSessionAccess}
                  useWorkspaceAccess={useWorkspaceAccess}
@@ -2299,9 +2563,9 @@ index c1555c682a..f4b5dc1d5c 100644
 +                trashSession={trashSession}
                  renderSlot={renderSlot}
                  renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-                 useContextMenuTarget={useContextMenuTarget}
+                 useContextMenuOpener={useContextMenuOpener}
 diff --git a/packages/client/ui-workspace/src/client/session-actions/ArchiveSession.tsx b/packages/client/ui-workspace/src/client/session-actions/ArchiveSession.tsx
-index fb7dacb17a..9bedf14b97 100644
+index d75d146bd1..1be887a19a 100644
 --- a/packages/client/ui-workspace/src/client/session-actions/ArchiveSession.tsx
 +++ b/packages/client/ui-workspace/src/client/session-actions/ArchiveSession.tsx
 @@ -1,6 +1,5 @@
@@ -2314,7 +2578,7 @@ index fb7dacb17a..9bedf14b97 100644
 @@ -9,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-subagent/client'
  import {
    Button, IconArchiveOutlineRegular, IconUnarchiveOutlineRegular, Modal, Tooltip,
- } from '@deepseek-ai/dsh-client-ui-primitives'
+ } from '@deepseek-ai/dsh-client-ui-primitives/client'
 +import { ActivityList } from './activity-line.ts'
  import type {
    ArchiveSessionInjected, SessionArchiveConfirmInjected, SessionArchiveConfirmProps, SessionArchiveConfirmRequest,
@@ -2565,7 +2829,7 @@ index 5fe67dd8c8..70d4c49ba3 100644
    const addReason = () => ctx.slots.entries('sidebar.workspaces.directoryFlow').length === 0
      ? t('shortcut.noPicker')
 diff --git a/packages/client/ui-workspace/src/client/toast/register.ts b/packages/client/ui-workspace/src/client/toast/register.ts
-index 3ba0eb141b..3c40f45128 100644
+index 29db61c52f..b093deb580 100644
 --- a/packages/client/ui-workspace/src/client/toast/register.ts
 +++ b/packages/client/ui-workspace/src/client/toast/register.ts
 @@ -52,6 +52,12 @@ export function registerToasts(
@@ -2582,7 +2846,7 @@ index 3ba0eb141b..3c40f45128 100644
        name: 'workspace.toast', key: 'archivedNotOpenable', locale: 'workspace',
        inject: (): ToastDisplayInjected<'archivedNotOpenable'> => ({
 diff --git a/packages/client/ui-workspace/tests/apply.client.spec.ts b/packages/client/ui-workspace/tests/apply.client.spec.ts
-index 187d95ef95..5c22bcaf90 100644
+index 94cc8d4e9f..7a1d24ac3b 100644
 --- a/packages/client/ui-workspace/tests/apply.client.spec.ts
 +++ b/packages/client/ui-workspace/tests/apply.client.spec.ts
 @@ -22,6 +22,7 @@ import {
@@ -2648,7 +2912,7 @@ index 187d95ef95..5c22bcaf90 100644
      expect(b.slots.entries('sidebar.workspaces')).toHaveLength(0)
      expect(b.slots.entries('conversation.hero.workspace')).toHaveLength(0)
 diff --git a/packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx b/packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx
-index 4b29c52a91..5d6bf5c723 100644
+index 8bcee9b77f..c0c4cdc7bd 100644
 --- a/packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx
 +++ b/packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx
 @@ -105,7 +105,7 @@ describe('session rename through the assembled browser', () => {
@@ -2696,10 +2960,10 @@ index 4b29c52a91..5d6bf5c723 100644
      fireEvent.click(exportRow)
      expect(selected).toHaveBeenCalledWith('export', SID, 'Persisted title')
 diff --git a/packages/client/ui-workspace/tests/rows.client.spec.tsx b/packages/client/ui-workspace/tests/rows.client.spec.tsx
-index 1fb0cd4893..962ad6353e 100644
+index d2eef25c60..5df7ef51fb 100644
 --- a/packages/client/ui-workspace/tests/rows.client.spec.tsx
 +++ b/packages/client/ui-workspace/tests/rows.client.spec.tsx
-@@ -926,6 +926,61 @@ describe('workspace browser rows', () => {
+@@ -949,6 +949,61 @@ describe('workspace browser rows', () => {
      expect(renderFactorySlot).not.toHaveBeenCalled()
    })
  
@@ -2762,7 +3026,7 @@ index 1fb0cd4893..962ad6353e 100644
      const onOpen = vi.fn()
      const onQuick = vi.fn()
 diff --git a/packages/client/ui-workspace/tests/session-actions.client.spec.tsx b/packages/client/ui-workspace/tests/session-actions.client.spec.tsx
-index 6cf2f7645b..a93a34fbc1 100644
+index 126b4b5ced..9debdfebae 100644
 --- a/packages/client/ui-workspace/tests/session-actions.client.spec.tsx
 +++ b/packages/client/ui-workspace/tests/session-actions.client.spec.tsx
 @@ -24,12 +24,13 @@ import type { ArchiveToastEntryProps } from '../src/client/contract/toast.ts'
@@ -2916,7 +3180,7 @@ index 6cf2f7645b..a93a34fbc1 100644
 +  })
  })
 diff --git a/packages/client/ui-workspace/tests/workspace-browser.client.spec.tsx b/packages/client/ui-workspace/tests/workspace-browser.client.spec.tsx
-index 499c48fc38..b997a979d0 100644
+index 85366a4432..af9c58f0f2 100644
 --- a/packages/client/ui-workspace/tests/workspace-browser.client.spec.tsx
 +++ b/packages/client/ui-workspace/tests/workspace-browser.client.spec.tsx
 @@ -154,6 +154,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
@@ -2928,7 +3192,7 @@ index 499c48fc38..b997a979d0 100644
      useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
      renderSlot: renderDirectoryFlowOnly,
 diff --git a/packages/client/ui-workspace/tests/workspaces-service.client.spec.ts b/packages/client/ui-workspace/tests/workspaces-service.client.spec.ts
-index c6ea80ed44..648a061066 100644
+index 827d95fd5d..84bbaf29b1 100644
 --- a/packages/client/ui-workspace/tests/workspaces-service.client.spec.ts
 +++ b/packages/client/ui-workspace/tests/workspaces-service.client.spec.ts
 @@ -164,7 +164,8 @@ class FakeSessions implements ISessions {
@@ -2964,7 +3228,7 @@ index c6ea80ed44..648a061066 100644
  }
  
  const listing: DirectoryListing = {
-@@ -1611,6 +1621,19 @@ describe('UiWorkspaceService', () => {
+@@ -1742,6 +1752,19 @@ describe('UiWorkspaceService', () => {
      expect(b.selectPanel).toHaveBeenCalledTimes(2)
    })
  
@@ -2984,8 +3248,101 @@ index c6ea80ed44..648a061066 100644
    it('forwards archive commands and preserves failures', async () => {
      const idle = sid('idle')
      const b = bench()
+diff --git a/packages/client/web/src/boot-page.ts b/packages/client/web/src/boot-page.ts
+index 23b27ad4bc..f1102cffc4 100644
+--- a/packages/client/web/src/boot-page.ts
++++ b/packages/client/web/src/boot-page.ts
+@@ -14,6 +14,17 @@ function div(className: string | undefined, text?: string): HTMLDivElement {
+   return el
+ }
+ 
++/** Boot-page copy, owned here because the page renders before any client dictionary loads. */
++const BOOT_COPY = {
++  en: { loading: 'Loading plugins…', failed: 'Failed to load plugins' },
++  zh: { loading: '正在加载插件…', failed: '插件加载失败' },
++} as const
++
++/** Pick boot copy from the document language; anything other than Chinese uses English. */
++function bootCopy(): { readonly loading: string; readonly failed: string } {
++  return document.documentElement.lang.toLowerCase().startsWith('zh') ? BOOT_COPY.zh : BOOT_COPY.en
++}
++
+ /** Kernel-owned page mounted below the application's root element. */
+ export class BootPage {
+   private readonly root: HTMLDivElement
+@@ -21,6 +32,7 @@ export class BootPage {
+   private readonly wordmark: HTMLDivElement
+   private readonly spinner: HTMLDivElement
+   private readonly hint: HTMLDivElement
++  private readonly copy: { readonly loading: string; readonly failed: string }
+   private readonly states = new Map<string, LoaderEntryState>()
+   private readonly active = new Set<string>()
+   private total = 0
+@@ -31,13 +43,14 @@ export class BootPage {
+    * @param container - Application mount point.
+    */
+   constructor(container: HTMLElement) {
++    this.copy = bootCopy()
+     this.root = div(css.boot)
+     this.root.dataset.dshBoot = ''
+     this.card = div(css.card)
+     this.wordmark = div(css.wordmark, 'HARNESS')
+     this.spinner = div(css.spinner)
+     this.spinner.dataset.dshBootSpinner = ''
+-    this.hint = div(css.hint, 'Loading plugins…')
++    this.hint = div(css.hint, this.copy.loading)
+     this.card.append(this.wordmark, this.spinner, this.hint)
+     this.root.append(this.card)
+     container.append(this.root)
+@@ -89,7 +102,7 @@ export class BootPage {
+       return
+     }
+     const report = div(css.failed)
+-    report.append(div(css.failedTitle, 'Failed to load plugins'))
++    report.append(div(css.failedTitle, this.copy.failed))
+     for (const id of failed) report.append(div(css.failedItem, id))
+     if (this.failure !== undefined) report.append(div(css.failedItem, this.failure))
+     this.card.replaceChildren(this.wordmark, report)
+diff --git a/packages/client/web/tests/boot-page.client.spec.ts b/packages/client/web/tests/boot-page.client.spec.ts
+index 33612e8a47..88cb8e5dc2 100644
+--- a/packages/client/web/tests/boot-page.client.spec.ts
++++ b/packages/client/web/tests/boot-page.client.spec.ts
+@@ -2,9 +2,10 @@
+ import { afterEach, describe, expect, it } from 'vitest'
+ import { BootPage } from '../src/boot-page.ts'
+ 
+-afterEach(() => { document.body.innerHTML = '' })
++afterEach(() => { document.body.innerHTML = ''; document.documentElement.lang = '' })
+ 
+-function mount() {
++function mount(lang = 'en') {
++  document.documentElement.lang = lang
+   const el = document.createElement('div')
+   document.body.append(el)
+   return { el, page: new BootPage(el) }
+@@ -18,6 +19,20 @@ describe('BootPage', () => {
+     expect(el.textContent).toContain('Loading plugins…')
+   })
+ 
++  it('localizes the loading and failure copy from the document language', () => {
++    const zh = mount('zh-CN')
++    expect(zh.el.textContent).toContain('正在加载插件…')
++    zh.page.setState('broken', 'failed')
++    expect(zh.el.textContent).toContain('插件加载失败')
++    expect(zh.el.textContent).not.toContain('Failed to load plugins')
++  })
++
++  it('uses English for non-Chinese document languages', () => {
++    const ja = mount('ja')
++    expect(ja.el.textContent).toContain('Loading plugins…')
++    expect(ja.el.textContent).not.toContain('正在加载插件…')
++  })
++
+   it('keeps loading while entries are active or loading', () => {
+     const { el, page } = mount()
+     page.setTotal(2)
 diff --git a/packages/experimental/liveshare/src/endpoint-classification.ts b/packages/experimental/liveshare/src/endpoint-classification.ts
-index 1242197b3b..aaf3ddf432 100644
+index fb0a075544..665ac524ea 100644
 --- a/packages/experimental/liveshare/src/endpoint-classification.ts
 +++ b/packages/experimental/liveshare/src/endpoint-classification.ts
 @@ -149,11 +149,13 @@ export const VIEWER_ENDPOINT_CLASSES = {
@@ -3003,25 +3360,25 @@ index 1242197b3b..aaf3ddf432 100644
    'workspace/unpinSession': 'owner-only', // owner unpins a Session
    'workspaceFiles/changes': 'owner-only', // owner Workspace file access
 diff --git a/packages/session/session-log-deepseek/README.i18n.yaml b/packages/session/session-log-deepseek/README.i18n.yaml
-index 3fec12ee52..a1eee2836c 100644
+index 6a1692844d..efa645c7a7 100644
 --- a/packages/session/session-log-deepseek/README.i18n.yaml
 +++ b/packages/session/session-log-deepseek/README.i18n.yaml
 @@ -15,8 +15,8 @@
-   en: eb945093933ee19b
-   zh: 7a40fe2e98a491c5
+   en: 56e52c8092ac5e04
+   zh: 1365221a3cdca854
  /deepseek-ai-dsh-session-log-deepseek/configuration:
--  en: 1b899e63d8039643
+-  en: 01e38210905d95bf
 -  zh: d489461bbb618b5d
-+  en: 28759e72a70dec6d
++  en: 4e762faf8a0ac59d
 +  zh: fbe6d2938475362a
  /deepseek-ai-dsh-session-log-deepseek/request-field:
    en: f11095717a9aec6f
    zh: fb872499eea955be
 diff --git a/packages/session/session-log-deepseek/README.md b/packages/session/session-log-deepseek/README.md
-index f686732ba9..4dcc401e3c 100644
+index 7109b327cf..beb96bdf16 100644
 --- a/packages/session/session-log-deepseek/README.md
 +++ b/packages/session/session-log-deepseek/README.md
-@@ -29,6 +29,7 @@ Incremental canonical session-log upload for official DeepSeek LLM API requests.
+@@ -30,6 +30,7 @@ Incremental canonical session-log upload for official DeepSeek LLM API requests.
  | Key | Default | Meaning |
  |---|---:|---|
  | `enabled` | `true` | Send the `dsh_session_log` contribution. Changes apply to the next request; `false` stops Session-log upload. |
@@ -3030,10 +3387,10 @@ index f686732ba9..4dcc401e3c 100644
  
  Shipped profiles mount the plugin, so the default configuration registers the request field and appends the acceptance watermark; `enabled: false` stops the contribution. The Web switch can override bundle defaults through the active profile; home patches and command-line overlays retain precedence and reject conflicting form writes.
 diff --git a/packages/session/session-log-deepseek/README.zh.md b/packages/session/session-log-deepseek/README.zh.md
-index a87e6b5dfd..28034beb46 100644
+index 00b8797918..4a69a5f6c3 100644
 --- a/packages/session/session-log-deepseek/README.zh.md
 +++ b/packages/session/session-log-deepseek/README.zh.md
-@@ -29,6 +29,7 @@ kind: "package-reference"
+@@ -30,6 +30,7 @@ kind: "package-reference"
  | 配置键 | 默认值 | 含义 |
  |---|---:|---|
  | `enabled` | `true` | 发送 `dsh_session_log` 贡献。修改从下一次请求生效；设为 `false` 可停止会话日志上传。 |
@@ -3042,10 +3399,10 @@ index a87e6b5dfd..28034beb46 100644
  
  随附 profile 会挂载该插件，因此默认配置会注册请求字段并追加接受水位；`enabled: false` 会停止贡献。Web 开关可通过当前 profile 覆盖组合包默认值；home patch 和命令行 overlay 保持更高优先级，会拒绝与其冲突的表单写入。
 diff --git a/packages/session/session-log-deepseek/src/index.ts b/packages/session/session-log-deepseek/src/index.ts
-index 20d5dcf138..4540f6aa07 100644
+index e7c134c53e..24e18b846a 100644
 --- a/packages/session/session-log-deepseek/src/index.ts
 +++ b/packages/session/session-log-deepseek/src/index.ts
-@@ -47,6 +47,8 @@ export const inject = ['deepseekLlmApiExtensions', 'sessions']
+@@ -49,6 +49,8 @@ export const inject = ['deepseekLlmApiExtensions', 'sessions']
  export interface Config {
    /** Contribute `dsh_session_log` to official DeepSeek requests. Defaults to `true`. */
    enabled: Volatile<boolean>
@@ -3054,7 +3411,7 @@ index 20d5dcf138..4540f6aa07 100644
    /**
     * Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries.
     * A request uploads the longest pending event prefix that fits; later requests continue
-@@ -58,6 +60,7 @@ export interface Config {
+@@ -60,6 +62,7 @@ export interface Config {
  /** Validated Session-log request contribution configuration. */
  export const Config = z.object({
    enabled: z.boolean().default(true).volatile(),

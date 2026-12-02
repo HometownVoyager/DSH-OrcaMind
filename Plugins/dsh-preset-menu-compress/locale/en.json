@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Compact preset menu",
+    "description": "Collapses long preset descriptions in the new-session menu and shows the full text in a theme-aware side card when you hover or focus a preset.",
+    "detail": "docs/DETAIL.md"
+  }
+}

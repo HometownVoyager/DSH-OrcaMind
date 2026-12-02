@@ -1,0 +1,3 @@
+- insert:
+    - id: preset-menu-compress
+      name: '@local/dsh-preset-menu-compress'

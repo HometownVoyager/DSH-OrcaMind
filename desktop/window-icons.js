@@ -61,7 +61,15 @@ function bind() {
         'intptr_t __stdcall SendMessageW(intptr_t hWnd, uint32_t msg, intptr_t wParam, intptr_t lParam)'
       ),
       GetSystemMetrics: user32.func('int __stdcall GetSystemMetrics(int32_t nIndex)'),
-      // Win10 1607+；取不到时回退到系统 DPI（见 dpiOf）。
+      // 这两个都是「按 DPI 取尺寸」，避免 GetSystemMetrics 受进程 DPI 感知状态影响。
+      // Win10 1607+；取不到时回退到 GetSystemMetrics（见 iconSizes）。
+      GetSystemMetricsForDpi: (() => {
+        try {
+          return user32.func('int __stdcall GetSystemMetricsForDpi(int32_t nIndex, uint32_t dpi)');
+        } catch (_) {
+          return null;
+        }
+      })(),
       GetDpiForWindow: (() => {
         try {
           return user32.func('uint32_t __stdcall GetDpiForWindow(intptr_t hWnd)');
@@ -100,6 +108,40 @@ function dpiOf(hwnd) {
     if (dpi > 0) return dpi;
   } catch (_) { /* 回退 */ }
   return 96;
+}
+
+/**
+ * 标题栏与任务栏该用的图标边长（物理像素）。
+ *
+ * 坑：GetSystemMetrics(SM_CXSMICON/SM_CXICON) 在 **DPI-aware 进程里已经返回
+ * 缩放后**的值（144 DPI 下 16→24、32→48），再乘一次 scale 就变成双重缩放，
+ * HICON 比系统要画的大，Windows 只能缩小采样，图标发虚。实测 record：
+ * 150% 缩放下曾算出 36/72，正确值是 24/48。
+ *
+ * 因此优先用 GetSystemMetricsForDpi（按给定 DPI 取值，语义明确、不受进程
+ * DPI 感知状态影响）；老系统没有该 API 时退回 GetSystemMetrics，并且**不再
+ * 额外乘 scale**——它返回的同样是当前进程 DPI 下的尺寸。
+ */
+function iconSizes(hwnd) {
+  const a = bind();
+  const dpi = dpiOf(hwnd);
+  const fallbackSmall = 16;
+  const fallbackBig = 32;
+  if (!a) return { small: fallbackSmall, big: fallbackBig, dpi, source: 'default' };
+
+  if (a.GetSystemMetricsForDpi) {
+    try {
+      const small = Number(a.GetSystemMetricsForDpi(SM_CXSMICON, dpi));
+      const big = Number(a.GetSystemMetricsForDpi(SM_CXICON, dpi));
+      if (small > 0 && big > 0) return { small, big, dpi, source: 'GetSystemMetricsForDpi' };
+    } catch (_) { /* 落到回退 */ }
+  }
+  try {
+    const small = Number(a.GetSystemMetrics(SM_CXSMICON));
+    const big = Number(a.GetSystemMetrics(SM_CXICON));
+    if (small > 0 && big > 0) return { small, big, dpi, source: 'GetSystemMetrics' };
+  } catch (_) { /* 落到默认值 */ }
+  return { small: fallbackSmall, big: fallbackBig, dpi, source: 'default' };
 }
 
 /** HICON 句柄缓存：同一文件同一尺寸只 LoadImage 一次，且永不 Destroy。 */
@@ -167,9 +209,10 @@ function applyWindowIcons(win, theme, app) {
   }
   if (!hwnd) return { ok: false, mode: 'single', detail: 'HWND 为空' };
 
-  const scale = dpiOf(hwnd) / 96;
-  const smallPx = Math.max(16, Math.round(Number(a.GetSystemMetrics(SM_CXSMICON)) * scale));
-  const bigPx = Math.max(16, Math.round(Number(a.GetSystemMetrics(SM_CXICON)) * scale));
+  // 注意：这里拿到的是**物理像素**尺寸，不要再乘 DPI 缩放（见 iconSizes 的注释）。
+  const sizes = iconSizes(hwnd);
+  const smallPx = Math.max(16, sizes.small);
+  const bigPx = Math.max(16, sizes.big);
 
   const captionIcon = loadHicon(dir, captionVariant, smallPx);
   const taskbarIcon = loadHicon(dir, taskbarVariant, bigPx);
@@ -201,7 +244,12 @@ function applyWindowIcons(win, theme, app) {
   return {
     ok: true,
     mode: 'split',
-    detail: `标题栏=${captionVariant}(${smallPx}px) 任务栏=${taskbarVariant}(${bigPx}px) ${readback}`.trim(),
+    detail: [
+      `标题栏=${captionVariant}(${smallPx}px)`,
+      `任务栏=${taskbarVariant}(${bigPx}px)`,
+      `dpi=${sizes.dpi}(${sizes.source})`,
+      readback,
+    ].filter(Boolean).join(' '),
   };
 }
 

@@ -736,6 +736,42 @@ function ensureWindow() {
   return win;
 }
 
+// 把主窗口带到前台：这是「重复双击 EXE」「点击托盘图标」「托盘菜单打开」三条路径的统一入口。
+// 要点：
+//   1. show() 不会取消 Windows 的最小化，必须先 restore()（isMinimized 时）；
+//   2. setAlwaysOnTop 临时置顶再取消，是 Windows 上绕开前台锁、真正把窗口抬到顶部的可靠手段；
+//   3. 重新 syncWindowIcons(true)——主题切换依赖标题栏/任务栏双色鲸鱼的 WM_SETICON 刷新，
+//      仅靠 show/focus 不会重设图标，这正是“切主题时标题栏/Windows 边栏变色不生效”的根因；
+//   4. 窗口已被销毁（例如关闭前处于“收到托盘”之外的情况）时用 bootstrap() 重建并重新加载页面。
+function bringToFront() {
+  try {
+    if (!win || win.isDestroyed()) {
+      log('bringToFront：主窗口不存在或已销毁，重新 bootstrap 打开页面');
+      bootstrap();
+      return;
+    }
+    if (win.isMinimized()) {
+      win.restore(); // show() 不会还原最小化窗口
+    }
+    win.show();
+    // 恢复后台节流：收进托盘时曾显式打开节流并停掉朗读，回到前台要恢复。
+    try { win.webContents.setBackgroundThrottling(false); } catch (_) {}
+    // 强制抬到 Z 序最上层，再取消 always-on-top，避免一直压在其他窗口之上。
+    try { win.setAlwaysOnTop(true); } catch (_) {}
+    win.focus();
+    if (process.platform === 'win32') {
+      setTimeout(() => {
+        try { if (win && !win.isDestroyed()) win.setAlwaysOnTop(false); } catch (_) {}
+      }, 120);
+    } else {
+      try { win.setAlwaysOnTop(false); } catch (_) {}
+    }
+    syncWindowIcons(true); // 标题栏/任务栏图标按当前主题重设
+  } catch (e) {
+    log(`bringToFront 处理异常：${e && e.message ? e.message : e}`);
+  }
+}
+
 function openWindow(url) {
   const w = ensureWindow();
   w.loadURL(url);
@@ -2237,6 +2273,10 @@ function setupContextMenu(windowInstance) {
 function createTray() {
   tray = new Tray(assetPath('tray.png'));
   tray.setToolTip(i18nT(currentLocale, 'tray.tooltip'));
+  // 左键单击托盘图标：直接把窗口恢复到顶部；若页面已关掉则重建打开。
+  // 右键仍弹出 context menu（Electron/Windows 默认行为）。
+  tray.on('click', () => bringToFront());
+  tray.on('double-click', () => bringToFront());
   rebuildTrayMenu();
 }
 
@@ -2249,12 +2289,7 @@ function rebuildTrayMenu() {
       {
         label: tr('open'),
         click: () => {
-          if (win && !win.isDestroyed()) {
-            win.show();
-            win.focus();
-          } else {
-            bootstrap();
-          }
+          bringToFront();
         },
       },
       {
@@ -2471,23 +2506,14 @@ ipcMain.handle('tts-synthesize', async (_e, { text, voice, rate }) => {
 app.setAppUserModelId('com.deepseek.harness.desktop');
 
 if (!app.requestSingleInstanceLock()) {
-  log(`第二实例退出（锁被占用），argv=${JSON.stringify(process.argv)}`);
+  // 重复双击便携 exe：第二实例自解压完发现锁被占用后立即静默退出。
+  // 不做任何置顶/图标刷新动作——解压本身就要十几秒，再做窗口动作只会带来
+  // 混沌（多进程残留、标题栏/任务栏图标不同步），且体感更糟。
+  log(`第二实例静默退出（锁被占用），argv=${JSON.stringify(process.argv)}`);
   app.quit();
 } else {
-  // 单实例锁保留：重复双击图标/开始菜单时聚焦既有窗口而不是开第二个。
-  // （通知深链 orcamind:// 协议已随 2026-10-06 移除——协议处理器指向便携
-  // 自解压 exe，每次点击都要完整解压启动一个 Electron 实例，延迟数秒，
-  // 得不偿失；dsh-desktop-notifier v0.3.0 起不再生成 launch 属性。）
-  app.on('second-instance', () => {
-    try {
-      if (win && !win.isDestroyed()) {
-        win.show();
-        win.focus();
-      }
-    } catch (e) {
-      log(`second-instance 处理异常：${e && e.message ? e.message : e}`);
-    }
-  });
+  // 单实例锁保留：重复双击图标/开始菜单时第二实例静默退出，既有窗口不响应。
+  // 托盘图标点击仍会调用 bringToFront() 恢复/置顶主窗口。
   app.whenReady().then(() => {
     currentTtsSettings = ttsService.loadTtsSettings(app.getPath('userData'));
     closeBehavior = loadCloseBehavior(); // 载入用户对“关闭窗口”行为的偏好

@@ -14,6 +14,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -103,9 +104,13 @@ if (!cmd) {
 }
 
 const node = nodeCommand()
-// 桌面壳只把 3080 当作后端来加载，不要额外用默认浏览器打开 Web UI。
-// --no-open 关闭 web-app 插件的 openBrowser 交接，服务器本身照常运行。
-const args = [...node.argsPrefix, cmd.script, 'web', '--no-open', '--port', String(port), ...extra]
+// 桌面壳只把 3080 当作后端来加载，不要额外用默认浏览器打开 Web UI；
+// 启动-Harness.bat 走 Web 端，需要服务端自己用带 token 的 entry.url 打开浏览器
+// （裸 URL 会命中 401 unauthorized）。DSH_SERVE_OPEN_BROWSER=1 时省略 --no-open，
+// 让 web-app 插件执行它的标准 handoff 并打印 `dsh web:` 行。
+const openBrowser = process.env.DSH_SERVE_OPEN_BROWSER === '1'
+const openArg = openBrowser ? [] : ['--no-open']
+const args = [...node.argsPrefix, cmd.script, 'web', ...openArg, '--port', String(port), ...extra]
 console.log(`[serve-harness] root=${ROOT}`)
 console.log(`[serve-harness] kind=${cmd.kind}`)
 console.log(`[serve-harness] exec=${node.cmd} ${args.map((a) => JSON.stringify(a)).join(' ')}`)
@@ -117,11 +122,29 @@ const child = spawn(node.cmd, args, {
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 
+// Web launch: remember the auth-bearing entry URL so 启动-Harness.bat can open
+// the same URL when the server is already running (a bare / is 401 unauthorized).
+// The server prints `dsh web: http://127.0.0.1:<port>/?token=<token>` on stdout.
+const stateFile = path.join(os.tmpdir(), `orcamind-web-url-${port}.txt`)
+function captureAuthUrl() {
+  if (!openBrowser) return
+  const m = /dsh web:\s+(http:\/\/\S+)/.exec(stdoutTailForAuth)
+  if (!m) return
+  const url = m[1].trim()
+  try {
+    fs.writeFileSync(stateFile, url, 'utf8')
+  } catch { /* state file is best-effort */ }
+}
+let stdoutTailForAuth = ''
 let draining = false
 function forward(stream, out) {
   stream.setEncoding('utf8')
   stream.on('data', (chunk) => {
     out.write(chunk)
+    if (stream === child.stdout) {
+      stdoutTailForAuth = (stdoutTailForAuth + chunk).split('\n').slice(-8).join('\n')
+      captureAuthUrl()
+    }
   })
 }
 forward(child.stdout, process.stdout)

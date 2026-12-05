@@ -1,0 +1,4 @@
+# A/B 对照臂：在 --patch 叠加层里整行停用 dsh-ops（官方 PowerShell/文件工具随之全部恢复可见）。
+# 用法：--patch <探针.patch.yml> --patch Others/Archive/scripts/probe-disable-dsh-ops.patch.yml
+- id: dsh-ops
+  disabled: true

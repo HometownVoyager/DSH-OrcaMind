@@ -1,0 +1,1346 @@
+#> dsh-providers-hub 工作区未提交 WIP 快照(2026-12-03 晚起, 导出于 2026-12-05; 基线 = 本地 master 之上的已提交内容)
+#> 内容: CodeArts Kimi K3 系档位(xhigh 界面别名) + astudio 路由失败 + minimax/trae/qoder 适配器改动与对应测试 + agents 笔记
+#> 状态: 进行中、未提交。单测子集通过(22 文件 994 项)。固化提交后本快照即作废, 应重导 local-overlay。
+#> 重放: git -C Plugins/dsh-providers-hub apply ../../Dependency/patches/<本文件> (置于已含 local-overlay 的本地 master 之上)
+diff --git a/docs/agent-notes/providers-astudio.md b/docs/agent-notes/providers-astudio.md
+index 77991222..2d5d090a 100644
+--- a/docs/agent-notes/providers-astudio.md
++++ b/docs/agent-notes/providers-astudio.md
+@@ -114,6 +114,42 @@ in=309128 / out=1470 / reasoning=1072` —— 既证推理通路，也证 usage
+ 
+ ---
+ 
++### 0.3.1 ⚠️⚠️ 目录**会下发推理网关无路由的 slug**（2026-11-30 报障：`no category route found`）
++
++症状：用户选某几个 AStudio 模型后，本轮运行失败
++`astudio: no category route found`（`已重试模型请求（5/5）`，重试延迟 7892ms）。
++
++真机对照（本机账号 + `studioVersion:3.7.1`，目录 GET 与推理 POST 同一个 token）：
++
++| 目录 `slug` | `visibility` | `POST /responses` 结果 |
++|---|---|---|
++| `xopglm52` / `astronclaw-auto` / `xopdsv4flash0731in` / `xopdeepseekv4pro0813` / `spark-x2.6` / `spark-x2.6-4b` | list | **200** `response.created`（正常） |
++| `zhipu/glm-5.3` | list | **200 + `response.failed`** `{"error":{"code":"model_not_found","message":"no category route found"}}` |
++| `zhipu/glm-5.3-flash` | list | 同上 |
++| `xdeepseek-flash-in` | list | 200 + `no_valid_authorization`（账号级订单缺失，另一回事） |
++
++两条铁律：
++
++1. **目录与推理网关不同步**：带命名空间前缀（含 `/`）的 slug 会出现在 `visibility:list`
++   目录里，但推理网关没有对应路由。实测把 `zhipu/glm-5.3-flash` 去前缀成
++   `glm-5.3-flash` **仍然失败** ⇒ 无法映射，只能**从选择器剔除**
++   （`astudioVisibleModels` 过滤含 `/` 的 id）+ 在 `stream()` 入口 fail-fast（挡住旧会话
++   里已存的 id）。⚠️ 合法 `builtin/<base64>` 内部别名必须放行。
++2. **流式错误必须与非 2xx 同码**：`response.failed` 是 **HTTP 200 + SSE 内嵌错误帧**，
++   走 `consumeOpenAiSse` 的 `data.error` 分支原本恒归 `SERVER`（可重试）⇒ 确定性失败
++   **白重试 5 次**；同一报文走 HTTP 非 2xx 路径在 `classifyAstudioError` 归
++   `PERMISSION_DENIED`（不可重试）。这是同一报文两条裁决。修法：给消费器加可选
++   `errorCodeForFrame` 钩子（不传时行为逐字节不变），AStudio 传入
++   `astudioStreamErrorCodeOf`（复用 `ASTUDIO_WIRE_CODES` 唯一判据）⇒
++   `model_not_found` / `no_valid_authorization` / `API_KEY_DISABLED` 两条路径同码。
++   保留上游原文（`no category route found`）供用户排障，不替换成「API 密钥无效」。
++
++账本铁证：`~/.dsh/jet-hub/token-ledger.json` 的
++`direct|astudio|astudio-be1a4103|zhipu/glm-5.3{,-flash}` ⇒ `req=4+7 / err=4+7 /
++in=0 / out=0`；同账号历史成功的全是裸 slug（`spark-x2.6` 等）。
++
++---
++
+ ## 0.4 ⚠️⚠️⚠️ 铁律：翻译器产出的是**真增量**，绝不套「累积差量」包装器
+ 
+ 本家旧 chat 通路曾套 `astudioWrapIncremental` 作防御（上游可能给「同一 Id 的累积全文」，
+diff --git a/docs/agent-notes/providers-qoder.md b/docs/agent-notes/providers-qoder.md
+index f71e5261..0c0c811e 100644
+--- a/docs/agent-notes/providers-qoder.md
++++ b/docs/agent-notes/providers-qoder.md
+@@ -956,7 +956,7 @@ UI 侧的「运行中」由宿主自己维护 —— 与 codearts 的排队路
+ 
+ | 证据 | 位置 |
+ |---|---|
+-| 诊断报告（含 §2.1 真实帧 / §4 复现矩阵） | `Reports/qoder-no-response-diagnosis.md` |
++| 诊断报告（含 §2.1 真实帧 / §4 复现矩阵） | `Others/Reports/qoder-no-response-diagnosis.md` |
+ | 会话证据（`before headers`） | `session-7efe210e` |
+ | 判据实现 | `src/model-queue.ts` 的 `isServiceUnavailable` / `queueFacts` / `QueueInfo.subCode` |
+ | 适配器接线 | `src/qoder-adapter.ts` 的 `resolveHeaderTimeoutMs` / `sendEncrypted` / `waitForQueue` / 两处 `serviceAvailable` 分支 |
+diff --git a/src/astudio-adapter.ts b/src/astudio-adapter.ts
+index de85d876..f9aeb16c 100644
+--- a/src/astudio-adapter.ts
++++ b/src/astudio-adapter.ts
+@@ -80,6 +80,7 @@ import {
+   astudioResponsesToChatSse,
+   astudioStreamErrorCode,
+   astudioStreamErrorMessage,
++  astudioStreamErrorCodeOf,
+   astudioVisibleModels,
+   buildAstudioResponsesRequest,
+   classifyAstudioError,
+@@ -484,6 +485,18 @@ export class AstudioAdapter extends LlmAdapter {
+    * 要从 `prompt_tokens` 里扣出来单列），见 `astudio-responses.spec.ts`。
+    */
+   async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
++    // ⚠️ **入口拦截带命名空间前缀的非法 slug**（2026-11-30 报障）：
++    // 目录曾下发 `zhipu/glm-5.3` 这类 id，推理网关无路由 ⇒
++    // `response.failed` / `no category route found`。去前缀也失败（实测）⇒ 无映射，
++    // 只能 fail-fast 并指路。`builtin/<base64>` 是**合法**内部别名（会被
++    // `astudioBareSlugOf` 解码），不能拦；故判据是「含 `/` 且不是 builtin/ 前缀」。
++    if (options.model.includes('/') && !options.model.startsWith('builtin/')) {
++      throw new LlmError(
++        `astudio: 模型「${options.model}」在推理网关没有路由（no category route found）。`
++        + '远端目录曾错误下发带命名空间前缀的 slug；请在模型选择器换用裸 slug 模型（如 GLM-5.2 / DeepSeek-V4-Flash），或刷新模型目录。',
++        'PERMISSION_DENIED',
++      )
++    }
+     const credential = await this.resolveCredentialImpl(options.model, options.sessionId)
+     if (credential === undefined || credential.access_token.length === 0) {
+       throw new LlmError(
+@@ -619,6 +632,13 @@ export class AstudioAdapter extends LlmAdapter {
+         firstTokenTimeoutMs: firstTokenTimeoutMs(this.product),
+         chunkTimeoutMs: chunkTimeoutMsFor(this.product),
+         ...options.maxTokens !== undefined ? { maxTokens: options.maxTokens } : {},
++        // ⚠️ HTTP 200 + SSE 内嵌错误帧必须与 HTTP 非 2xx 同码：此前流式恒归
++        // `SERVER`（可重试）⇒ `model_not_found` / `no category route found`
++        // 这类确定性失败被白重试 5 次（用户截图「已重试模型请求（5/5）」）。
++        errorCodeForFrame: (error) => {
++          const code = astudioStreamErrorCodeOf(error)
++          return code === undefined ? undefined : astudioLlmErrorCode(code)
++        },
+         onFrame: (frame: Record<string, unknown>) => {
+           const code = astudioStreamErrorCode(frame)
+           if (code !== undefined) {
+diff --git a/src/astudio.ts b/src/astudio.ts
+index 916159b3..c8294f65 100644
+--- a/src/astudio.ts
++++ b/src/astudio.ts
+@@ -506,8 +506,29 @@ const ASTUDIO_WIRE_CODES: ReadonlyMap<string, AstudioErrorKind> = new Map([
+   ['context_length_exceeded', 'context-window'],
+ ])
+ 
++/** 错误信封的规范化字段（`code` / `message` / `type` 全为字符串）。 */
++export interface AstudioErrorFields {
++  code: string
++  message: string
++  type: string
++}
++
++/**
++ * 从**已解析**的 `error` 对象读字段（`astudioOpenAiErrorFields` 与流式钩子共用）。
++ *
++ * 抽出来是为了让 HTTP 非 2xx 与 HTTP 200 + SSE 内嵌错误帧两条路径**共用一份**
++ * 字段判据 —— 各写一份必然漂移（本仓库反复踩过的失效形态）。
++ */
++export function astudioErrorFieldsOf(error: Record<string, unknown>): AstudioErrorFields {
++  return {
++    code: typeof error.code === 'string' ? error.code : (typeof error.code === 'number' ? String(error.code) : ''),
++    message: typeof error.message === 'string' ? error.message : '',
++    type: typeof error.type === 'string' ? error.type : '',
++  }
++}
++
+ /** 读取 OpenAI 错误体 `{"error":{code,message,type}}` 的字段。 */
+-export function astudioOpenAiErrorFields(body: string): { code: string; message: string; type: string } | undefined {
++export function astudioOpenAiErrorFields(body: string): AstudioErrorFields | undefined {
+   if (body.trim().length === 0) return undefined
+   let parsed: unknown
+   try {
+@@ -518,12 +539,7 @@ export function astudioOpenAiErrorFields(body: string): { code: string; message:
+   if (typeof parsed !== 'object' || parsed === null) return undefined
+   const error = (parsed as Record<string, unknown>).error
+   if (typeof error !== 'object' || error === null) return undefined
+-  const record = error as Record<string, unknown>
+-  return {
+-    code: typeof record.code === 'string' ? record.code : (typeof record.code === 'number' ? String(record.code) : ''),
+-    message: typeof record.message === 'string' ? record.message : '',
+-    type: typeof record.type === 'string' ? record.type : '',
+-  }
++  return astudioErrorFieldsOf(error as Record<string, unknown>)
+ }
+ 
+ /**
+@@ -561,8 +577,7 @@ export function classifyAstudioError(
+     return { kind: 'timeout', llmCode: 'TIMEOUT', message: 'astudio: 等待上游响应超时' }
+   }
+   const fields = astudioOpenAiErrorFields(body)
+-  const fromWire = fields === undefined ? undefined : ASTUDIO_WIRE_CODES.get(fields.code)
+-    ?? ASTUDIO_WIRE_CODES.get(fields.type)
++  const fromWire = fields === undefined ? undefined : astudioWireKindOf(fields)
+   const detail = fields !== undefined && fields.message.length > 0
+     ? fields.message
+     : body.slice(0, 200)
+@@ -577,6 +592,40 @@ export function classifyAstudioError(
+   return describeAstudioError('unknown', status, detail)
+ }
+ 
++/**
++ * 线级错误字段 → 语义类别（**唯一**查表实现）。
++ *
++ * `code` 与 `type` 各查一次再合并：只查 `code` 会漏掉「`code` 是通用值、
++ * `type` 才是具体语义」的报文（如 `code=model_not_found` 配
++ * `type=upstream_error` 时仍须命中 `model_not_found`）。两条路径共用本函数。
++ */
++function astudioWireKindOf(fields: AstudioErrorFields): AstudioErrorKind | undefined {
++  return ASTUDIO_WIRE_CODES.get(fields.code) ?? ASTUDIO_WIRE_CODES.get(fields.type)
++}
++
++/**
++ * 流式错误帧（`data.error`）→ harness `LlmError` code。
++ *
++ * 供 `consumeOpenAiSse` 的 `errorCodeForFrame` 钩子使用，让 HTTP 200 + SSE 内嵌
++ * 错误帧与 HTTP 非 2xx 路径**共用同一份线级码表**：此前流式恒归 `SERVER`，
++ * 而 `model_not_found` / `no_valid_authorization` 等非 2xx 报文归
++ * `PERMISSION_DENIED`（不可重试），同一报文两条裁决 ⇒ 确定性失败白重试 5 次。
++ *
++ * 只对**线级码明确登记**的格子返回具体 code；其余返回 `undefined`
++ * （由消费器退回默认 `SERVER`，行为与修复前一致）。
++ *
++ * @param error - 已解析的 `error` 对象（来自翻译层转出的 chat 帧）。
++ * @returns 具体 code，或 `undefined` 表示走默认 `SERVER`。
++ */
++export function astudioStreamErrorCodeOf(error: Record<string, unknown>): string | undefined {
++  const fields = astudioErrorFieldsOf(error)
++  const kind = astudioWireKindOf(fields)
++  if (kind === undefined) return undefined
++  // 复用 describeAstudioError 的码值表（语义 → llmCode 唯一真相源），
++  // 只取 code、丢弃它附带的 HTTP 200 文案。
++  return describeAstudioError(kind, 200, '').llmCode
++}
++
+ /** 语义 → (DSH 错误码 + 文案)。集中一处，避免两处判据分叉。 */
+ function describeAstudioError(kind: AstudioErrorKind, status: number, detail: string): AstudioErrorInfo {
+   const suffix = `（HTTP ${status}）${detail}`
+@@ -1660,6 +1709,13 @@ export function astudioVisibleModels(
+   return models.filter((model) =>
+     model.visibility !== 'hide'
+     && model.id.length > 0
+-    // ★★ 剔除网关不接受的 `zhipu/*`（见上）。
++    // ⚠️ **目录与推理网关不同步**：远端 `/api/v1/model-manager/models` 会下发
++    // 带命名空间前缀的 slug（实测 `zhipu/glm-5.3` / `zhipu/glm-5.3-flash`，
++    // `visibility:list`），但推理网关 `/responses` 只认裸 slug，发这些 id 回
++    // HTTP 200 + `response.failed` → `model_not_found` / `no category route found`
++    // ⇒ 用户选中即 100% 失败。实测去前缀（`glm-5.3`）仍失败 ⇒ 无法映射，只能剔除。
++    // 含 `/` 不是合法裸 slug 形态（合法 slug 见兜底表：字母/数字/连字符/点）。
++    && !model.id.includes('/')
++    // ★★ 剔除网关不接受的 `zhipu/*`（见上）；保留显式助手以覆盖后续新增前缀。
+     && !isAstudioUnsupportedModelId(model.id))
+ }
+diff --git a/src/llm-adapter.ts b/src/llm-adapter.ts
+index ccb4c52b..63362722 100644
+--- a/src/llm-adapter.ts
++++ b/src/llm-adapter.ts
+@@ -24,6 +24,8 @@ import { isCodeArtsBenefitModelKnown, type RemoteModel } from './models.js'
+ import { readCatalogCache } from './model-catalog-cache.js'
+ import { normalizeHarnessMessages } from './message-shape.js'
+ import { signRequestHuawei } from './sign.js'
++// 档位**强度序**的唯一权威（本文件只用它给「界面档位」排序，不参与任何语义判断）。
++import { REASONING_EFFORT_RANK } from './reasoning-ladder.js'
+ // ⚠️ `detailFieldText`（`detail` 那条腿）**只留一份实现** —— 本仓库 6 份同义的
+ // `errorDetail` 各写一条判据必然漂移（见 `openai-compat.ts` 的注释，IKLBSH A1）。
+ //
+@@ -198,7 +200,8 @@ export const CODEARTS_DEFAULT_EFFORT = 'on'
+  * | `glm-5.3` / `glm-5.3-flash` | `low` / `high` / `max` |
+  * | `deepseek-v4.1-flash` / `-1017` | `none` / `low` / `medium` / `high` / `xhigh` / `max` |
+  * | `GLM-5.2` | `none` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max` |
+- * | `kimi-k3*` / `openpangu-*` | **不校验**（非法值静默接受）⇒ 枚举是推测，**不入本表** |
++ * | `kimi-k3` / `kimi-k3.1-pro` | **不校验**（非法值静默接受，发 `__bogus__` 仍 200）⇒ 枚举取自**模型官方文档**：`low` / `high` / `max`（默认 `max`） |
++ * | `openpangu-*` | **不校验**（非法值静默接受）⇒ 枚举是推测，**不入本表** |
+  *
+  * ## `shutBy`：「关闭」在该模型上到底怎么写
+  *
+@@ -214,10 +217,34 @@ export const CODEARTS_DEFAULT_EFFORT = 'on'
+  * ⇒ `cannot_shut` 的模型**上游拒绝关闭思考**，「关闭」最多只能退到**最弱档**。
+  *   这是**如实降级**，不是我们偷懒：硬发 `enable_thinking:false` 在部分模型上
+  *   实测仍会产生 `low` 量级的思考（甚至 0/43 不稳定），假装关掉了反而更差。
++ *
++ * ## `kimi-k3` 系为什么不走「非法值回显」这条路（2026-12-01 真机）
++ *
++ * 发 `reasoning_effort: "__bogus__"` 到 `kimi-k3` / `kimi-k3.1-pro` 都回 **200**
++ * （网关不校验该模型的 `reasoning_effort`）⇒ 拿不到枚举回显。枚举改由**模型官方
++ * 文档**确定：K3 系列支持 `low` / `high` / `max`，**默认 `max`**，且**始终思考、
++ * `thinking` 字段不支持**（`platform.kimi.com/docs/api/models-overview`）。
++ *
++ * ⚠️ 效果取证只做到「弱证据」：`kimi-k3` 单轮对照里 `low`=334 / `high`=814 /
++ * `max`=844 / **不发字段**=1653 reasoning_tokens（成序）；而 `kimi-k3.1-pro`
++ * 同一档位重复两次就出现 56 与 3881 的巨幅波动 ⇒ **小样本无法定论**。
++ * 故这里只声明**官方存在的三档**，不凭一次测量去编更多档位。
++ *
++ * ⚠️ `xhigh` 是**界面别名**（上游没有这一档）⇒ 出站**显式降级到 `max`**，
++ * 绝不把 `xhigh` 原样发出去、赌「非法值会静默回落」这个未定义行为。
++ * 「关闭」同理：K3 始终思考，`enable_thinking:false` 实测到不了 0
++ * ⇒ `shutBy: 'cannot_shut'`，如实退到最弱档。
+  */
+ const CODEARTS_EFFORT_PLAN: ReadonlyMap<string, {
+   readonly efforts: readonly string[]
+   readonly shutBy: 'enable_thinking_false' | 'reasoning_effort_none' | 'cannot_shut'
++  /**
++   * **仅界面存在**的档位 → 出站 wire 值。
++   *
++   * 用于「模型官方没有这一档、但用户要求更细的轴」的场景：声明出来给选择器，
++   * 出站时**显式**落到真实档位，而不是依赖上游对非法值的静默回落。
++   */
++  readonly aliases?: Readonly<Record<string, string>>
+ }> = new Map([
+   ['glm-5.3', { efforts: ['low', 'high', 'max'], shutBy: 'cannot_shut' }],
+   ['glm-5.3-flash', { efforts: ['low', 'high', 'max'], shutBy: 'cannot_shut' }],
+@@ -232,6 +259,13 @@ const CODEARTS_EFFORT_PLAN: ReadonlyMap<string, {
+   ['glm-5.2', {
+     efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], shutBy: 'reasoning_effort_none',
+   }],
++  // Kimi K3 系：官方三档（默认 `max`）、**始终思考**、`xhigh` 只是界面别名。
++  ['kimi-k3', {
++    efforts: ['low', 'high', 'max'], shutBy: 'cannot_shut', aliases: { xhigh: 'max' },
++  }],
++  ['kimi-k3.1-pro', {
++    efforts: ['low', 'high', 'max'], shutBy: 'cannot_shut', aliases: { xhigh: 'max' },
++  }],
+ ])
+ 
+ /** 档位 id → 展示名。 */
+@@ -262,7 +296,7 @@ const CODEARTS_EFFORT_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  * `strongestDeclaredEffort` 会取「声明里最强的那一档」⇒ 默认自动落到 `max`。
+  *   这也是为什么本修复**不需要**单独调 `CODEARTS_DEFAULT_EFFORT`。
+  *
+- * ⚠️ **未登记的模型（`kimi-*` / `openpangu-*` / 手填 id）保持原来的两档** ——
++ * ⚠️ **未登记的模型（`openpangu-*` / 手填 id）保持原来的两档** ——
+  *   它们**不校验** `reasoning_effort`，任何枚举都是推测；宁可不给，也不编。
+  */
+ export function codeartsEffortsFor(
+@@ -270,12 +304,21 @@ export function codeartsEffortsFor(
+ ): readonly { id: ReturnType<typeof ReasoningEffortId>; name: string }[] {
+   const plan = CODEARTS_EFFORT_PLAN.get(modelId.toLowerCase())
+   if (plan === undefined) return CODEARTS_REASONING_EFFORTS
+-  const middle = plan.efforts.map((effort) => ({
+-    id: ReasoningEffortId(effort),
+-    // ⚠️ 不承诺比实际存在的分级更多：`xhigh` 按官方文档映射为 `max`、
+-    //    `low`/`medium` 映射为 `high` ⇒ 标签只写名字，不写「比谁强多少」。
+-    name: CODEARTS_EFFORT_LABELS[effort] ?? effort,
+-  }))
++  /**
++   * 界面档位 = 真实档位 ∪ 别名档位，按**强度序**排（`REASONING_EFFORT_RANK`
++   * 是唯一权威）——
++   * - 别名（如 Kimi 的 `xhigh`）只有界面存在，用户要按更细的轴选；
++   * - 不按强度序排会让「极高」落在「最大」右边，横向档位轴就成了「左强右弱」。
++   */
++  const middle = [...plan.efforts, ...Object.keys(plan.aliases ?? {})]
++    .sort((a, b) => (REASONING_EFFORT_RANK[a] ?? Number.MAX_SAFE_INTEGER)
++      - (REASONING_EFFORT_RANK[b] ?? Number.MAX_SAFE_INTEGER))
++    .map((effort) => ({
++      id: ReasoningEffortId(effort),
++      // ⚠️ 不承诺比实际存在的分级更多：`xhigh` 按官方文档映射为 `max`、
++      //    `low`/`medium` 映射为 `high` ⇒ 标签只写名字，不写「比谁强多少」。
++      name: CODEARTS_EFFORT_LABELS[effort] ?? effort,
++    }))
+   return Object.freeze([
+     { id: ReasoningEffortId('off'), name: '关闭' },
+     ...middle,
+@@ -294,6 +337,7 @@ export function codeartsEffortsFor(
+  * | `off` | `reasoning_effort_none` | `reasoning_effort: 'none'` |
+  * | `off` | `cannot_shut` | `reasoning_effort: <最弱档>`（**如实降级**）|
+  * | 其他档 / `on` | — | `reasoning_effort: <该档>`（`on` ⇒ 最强）|
++ * | **界面别名**（如 Kimi 的 `xhigh`） | — | `reasoning_effort: <别名映射后的真实档>` |
+  *
+  * ⚠️⚠️ **绝不并发两个字段**：`reasoning_effort: 'max'` + `enable_thinking: true`
+  * 谁赢**上游没定义**，那会让「档位不生效」变成更难查的问题（issue 第 3 条）。
+@@ -313,10 +357,12 @@ export function codeartsThinkingFields(
+   }
+   const strongest = plan.efforts[plan.efforts.length - 1]!
+   if (requestedEffort !== 'off') {
+-    // `on` 是「最强」的别名；其余档位原样透传（上游校验会兜住非法值）。
++    // `on` 是「最强」的别名；`aliases` 里的界面档位**显式**落到真实档位
++    //（如 Kimi 的 `xhigh` → `max`，不赌上游对非法值的静默回落）；
++    // 其余档位原样透传（上游校验会兜住非法值）。
+     const wire = requestedEffort === undefined || requestedEffort === 'on'
+       ? strongest
+-      : requestedEffort
++      : (plan.aliases?.[requestedEffort] ?? requestedEffort)
+     return { reasoning_effort: wire }
+   }
+   // 用户明确要「关闭」：按该模型真正能停思考的写法表达。
+@@ -2461,8 +2507,9 @@ export class CodeArtsAdapter extends LlmAdapter {
+         //
+         // ★ **按模型取真实档位**（issue #145）：上游按模型校验 `reasoning_effort`，
+         //   枚举各不相同（`glm-5.3` 三档 / `deepseek-v4.1-flash` 六档 / `GLM-5.2` 七档）。
+-        //   未登记的模型（`kimi-*` / `openpangu-*` / 手填 id）返回**原来的两档** ——
++        //   未登记的模型（`openpangu-*` / 手填 id）返回**原来的两档** ——
+         //   它们**不校验**该字段，任何枚举都是推测，宁可不给也不编。
++        //   `kimi-k3` / `kimi-k3.1-pro` 已登记（官方三档 + `xhigh` 界面别名）。
+         efforts: [...codeartsEffortsFor(model.id)],
+         defaultEffort: ReasoningEffortId(CODEARTS_DEFAULT_EFFORT),
+       },
+diff --git a/src/minimax-adapter.ts b/src/minimax-adapter.ts
+index 78dda77e..fdb47219 100644
+--- a/src/minimax-adapter.ts
++++ b/src/minimax-adapter.ts
+@@ -658,12 +658,38 @@ export class MinimaxAdapter extends LlmAdapter {
+ 
+   private async loadCatalogEntries(): Promise<readonly CatalogEntry[]> {
+     const all = await this.loadModels()
+-    return all.map((model) => this.toCatalogEntry(model))
++    return this.withForcedModels(all).map((model) => this.toCatalogEntry(model))
+   }
+ 
+   private syncCatalogEntries(): readonly CatalogEntry[] {
+     const source = this.remoteModels ?? minimaxFallbackEntries(this.product)
+-    return source.map((model) => this.toCatalogEntry(model))
++    return this.withForcedModels(source).map((model) => this.toCatalogEntry(model))
++  }
++
++  /**
++   * 把 `forceInclude` 的手工补录模型补进目录（远端已含同名则跳过）。
++   *
++   * 远端目录可用时会整体顶替兜底表，仅加进兜底表的新模型因此**永远看不见**。
++   * 本方法在两条 catalog 路径上都调用，保证远端/同步视图一致。
++   */
++  private withForcedModels(
++    source: readonly MinimaxModelEntry[],
++  ): readonly MinimaxModelEntry[] {
++    const ids = new Set(source.map((model) => model.id))
++    const injected = this.product.fallbackModels
++      .filter((model) => model.forceInclude === true)
++      .filter((model) => !ids.has(model.id))
++      .map((model) => ({
++        id: model.id,
++        name: model.name,
++        contextWindow: model.contextWindow,
++        maxTokens: model.maxTokens,
++        supportsImage: model.supportsImage,
++        ...model.effortOptions !== undefined ? { effortOptions: model.effortOptions } : {},
++        ...model.defaultEffort !== undefined ? { defaultEffort: model.defaultEffort } : {},
++        ...model.thinkingMode !== undefined ? { thinkingMode: model.thinkingMode } : {},
++      }))
++    return injected.length === 0 ? source : [...source, ...injected]
+   }
+ 
+   private inputModalitiesFor(
+diff --git a/src/minimax-product.ts b/src/minimax-product.ts
+index 9833bb20..666bb7bc 100644
+--- a/src/minimax-product.ts
++++ b/src/minimax-product.ts
+@@ -129,20 +129,47 @@ export interface MinimaxFallbackModel {
+    * 缺失 → 视为**未知**，不声明开关能力（不猜测）。
+    */
+   thinkingMode?: string
++  /**
++   * **手工补录且必须始终出现在目录里**（即使远端目录正常返回）。
++   *
++   * 远端目录可用时整体顶替兜底表（见 `MinimaxAdapter`），故仅加进兜底表的
++   * 新模型会被远端覆盖而**永远看不见**。本标记让适配器在远端路径下也把
++   * 该条目补进去（远端已含同名则跳过）。
++   */
++  forceInclude?: boolean
+ }
+ 
+ /**
+- * 兜底模型目录（4 条，顺序**照抄远端 `model_order`**）。
++  * 兜底模型目录（5 条，顺序**照抄远端 `model_order`**；M4 为 2026-12-03 手工补录）。
+  *
+  * ⚠️ **必须含 `MiniMax-M3.1-Flash-Preview`** —— 它**不在**客户端内置静态表里
+  * （asar `config.js` 的 `MINIMAX_MODELS` 只有 3 个：M3 / M2.7-highspeed / M2.7）。
+  * 若兜底表也漏掉它，远端一失败用户就**看不到自己在用的模型**。
+  *
+- * ⚠️ **只有 M3.1-Flash-Preview 有 `effortOptions`** —— 其余三个远端
+- * **没有 `effort_options` 字段**。给它们编档位就是凭空猜测
+- * （与 Qoder「`qmodel` 没有档位就是没有，不要按截图猜」同型教训）。
+- */
++  * ⚠️ **只有 M3.1-Flash-Preview 与 M4 有 `effortOptions`** —— 其余三个远端
++  * **没有 `effort_options` 字段**。给它们编档位就是凭空猜测
++   * （与 Qoder「`qmodel` 没有档位就是没有，不要按截图猜」同型教训）。
++  *
++  * ⚠️ **`MiniMax-M4` 是手工补录**（2026-12-03）：官方国际站模型文档 / Anthropic
++  * API 文档 / OpenCode 接入文档均出现该 id（1M 上下文、131072 输出、思考强制开启、
++  * 六档 effort），但远端目录本插件尚未真机采集。远端目录一旦可用即以其为准，
++  * `forceInclude: true` 让它在远端正常返回时也出现（否则会被整体顶替而看不见）；
++  * 远端若已下发同名条目则以远端为准。
++   */
+ const MINIMAX_FALLBACK_MODELS: readonly MinimaxFallbackModel[] = [
++  {
++    id: 'MiniMax-M4',
++    name: 'M4',
++    contextWindow: 1_000_000,
++    maxTokens: 131_072,
++    supportsImage: true,
++    effortOptions: ['default', 'low', 'medium', 'high', 'xhigh', 'max'],
++    defaultEffort: 'default',
++    // M4 强制思考：官方 Anthropic API 对 thinking.type="disabled" 硬 400
++    // （`requires adaptive thinking ...`），与 M3.1-Flash-Preview 同形态。
++    thinkingMode: 'forced_on',
++    forceInclude: true,
++  },
+   {
+     id: 'MiniMax-M3.1-Flash-Preview',
+     name: 'M3.1-Flash-Preview',
+diff --git a/src/openai-compat.ts b/src/openai-compat.ts
+index 85846fa1..064f276e 100644
+--- a/src/openai-compat.ts
++++ b/src/openai-compat.ts
+@@ -568,6 +568,22 @@ export interface ConsumeOpenAiSseOptions {
+    * ⚠️ 回调**抛错会被吞掉**：观测失败绝不能把一次正常推理打死。
+    */
+   onFrame?: (data: Record<string, unknown>) => void
++  /**
++   * 把 SSE 错误帧的 `data.error` 归一成 harness 错误码（可选）。
++   *
++   * 不传时 `data.error` 恒归 `SERVER`（既有行为逐字节不变）。传入时，本钩子
++   * 在抛 **`data.error` 分支**之前调用，返回值作为 `LlmError` 的 code；
++   * 返回 `undefined` 时仍归 `SERVER`。
++   *
++   * 用途：provider 的非 2xx 路径已有按线级错误码分类的逻辑（如 AStudio 的
++   * `model_not_found` ⇒ `PERMISSION_DENIED`，不可重试），而 HTTP 200 + SSE
++   * 内嵌错误帧走本消费器时原本恒归可重试的 `SERVER` —— 同一报文两条裁决，
++   * 确定性失败被白重试 5 次。钩子让两条路径共用同一份判据。
++   *
++   * ⚠️ 钩子只改 code，不改 message：上游 detail 必须原样透出给用户排障。
++   * ⚠️ 钩子抛错会被吞（与 `onFrame` 同口径），失败时退回 `SERVER`。
++   */
++  errorCodeForFrame?: (error: Record<string, unknown>) => string | undefined
+ }
+ 
+ /**
+@@ -905,7 +921,15 @@ export async function* consumeOpenAiSse(
+           }
+         }
+         if (data.error !== undefined) {
+-          throw new LlmError(`${label}: ${data.error.message ?? 'unknown error'}`, 'SERVER')
++          let code = 'SERVER'
++          if (config.errorCodeForFrame !== undefined && typeof data.error === 'object' && data.error !== null) {
++            try {
++              code = config.errorCodeForFrame(data.error as Record<string, unknown>) ?? 'SERVER'
++            } catch {
++              // 分类钩子失败不影响错误本身：退回 SERVER（与 onFrame 同口径）。
++            }
++          }
++          throw new LlmError(`${label}: ${data.error.message ?? 'unknown error'}`, code)
+         }
+         // Qoder 风格错误：顶层 code/message/type（且无 choices）。
+         // 判据要求**同时**出现 code 与 message，避免把正常帧里恰好叫
+diff --git a/src/qoder-adapter.ts b/src/qoder-adapter.ts
+index 4b8f57a3..465738be 100644
+--- a/src/qoder-adapter.ts
++++ b/src/qoder-adapter.ts
+@@ -859,9 +859,18 @@ function resolveChunkTimeoutMs(): number {
+  */
+ function resolveHeaderTimeoutMs(): number {
+   const raw = process.env.DSH_QODER_HEADER_TIMEOUT_MS
+-  if (raw === undefined || raw.length === 0) return 30_000
+-  const parsed = Number.parseInt(raw, 10)
+-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 30_000
++  if (raw !== undefined && raw.length > 0) {
++    const parsed = Number.parseInt(raw, 10)
++    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 30_000
++  }
++  // 未显式配置专属头超时时，与上游保持同口径：复用 SSE 首 token 预算
++  //（DSH_QODER_SSE_FIRST_TOKEN_TIMEOUT_MS，默认 120s ⇒ 由 sse.ts 兜底）。
++  const firstTokenRaw = process.env.DSH_QODER_SSE_FIRST_TOKEN_TIMEOUT_MS
++  if (firstTokenRaw !== undefined && firstTokenRaw.length > 0) {
++    const parsed = Number.parseInt(firstTokenRaw, 10)
++    if (Number.isFinite(parsed) && parsed >= 0) return parsed
++  }
++  return 30_000
+ }
+ 
+ /**
+@@ -3101,7 +3110,7 @@ export class QoderAdapter extends LlmAdapter {
+       // 响应头超时：定时器在 fetcher 结算前到期
+       if (headerTimedOut) {
+         throw new LlmError(
+-          `${this.product.id}: 响应头超时（${headerTimeoutMs}ms 内未收到上游响应头；`
++          `${this.product.id}: 等待响应头超时（${headerTimeoutMs}ms 内未收到上游响应头；`
+           + '上游可能接受了连接但不再响应。可调 DSH_QODER_HEADER_TIMEOUT_MS）',
+           'TIMEOUT',
+           { cause: error as Error },
+diff --git a/src/trae-adapter.ts b/src/trae-adapter.ts
+index 6d1663b0..eaefcf38 100644
+--- a/src/trae-adapter.ts
++++ b/src/trae-adapter.ts
+@@ -1158,9 +1158,23 @@ export class TraeAdapter extends LlmAdapter {
+    * 要求目录与官方 Auto Mode 选择器一致，隐藏模型不在目录中展示。
+    */
+   private catalogEntries(): readonly CatalogEntry[] {
+-    const source = this.remoteModels === undefined
+-      ? this.staticFallbackModels()
+-      : this.remoteModels.filter((model) => isTraeModelCallable(model) && model.isHidden !== true)
++    let source: readonly TraeRemoteModel[]
++    if (this.remoteModels === undefined) {
++      source = this.staticFallbackModels()
++    } else {
++      const remote = this.remoteModels.filter(
++        (model) => isTraeModelCallable(model) && model.isHidden !== true,
++      )
++      // ★ 手工补录的模型（forceInclude）在远端路径下也要出现：远端目录会
++      //   整体顶替兜底表，仅加进兜底表的新模型会被覆盖而永远看不见。
++      //   远端已下发同名条目时以远端为准（通道/倍率/元数据都更权威）。
++      const remoteIds = new Set(remote.map((model) => model.id))
++      const injected = this.product.fallbackModels
++        .filter((model) => model.forceInclude === true && model.isHidden !== true)
++        .filter((model) => !remoteIds.has(model.id))
++        .map((model): TraeRemoteModel => ({ id: model.id, name: model.name }))
++      source = [...remote, ...injected]
++    }
+     return source.map((model) => this.toCatalogEntry(model))
+   }
+ 
+diff --git a/src/trae-product.ts b/src/trae-product.ts
+index 4256b2fb..f03d8e5e 100644
+--- a/src/trae-product.ts
++++ b/src/trae-product.ts
+@@ -41,6 +41,17 @@ export interface TraeFallbackModel {
+   contextWindow: number
+   /** 已知的上游内部/隐藏条目（远端不可用时也不该出现在目录里）。 */
+   isHidden?: boolean
++  /**
++   * **手工补录且必须始终出现在目录里**（即使远端目录正常返回）。
++   *
++   * 远端目录可用时整体顶替兜底表（`TraeAdapter.catalogEntries`），故仅加进
++   * 兜底表的新模型会被远端覆盖而**永远看不见**（用户在选择器里找不到）。
++   * 本标记让适配器在远端路径下也把该条目补进去（远端已含同名则跳过）。
++   *
++   * ⚠️ 只用于「上游已知上线、但本插件所用通道的远端目录尚未返回」的模型。
++   * 上游一旦在远端下发该 id，远端条目优先（通道/倍率/元数据都以远端为准）。
++   */
++  forceInclude?: boolean
+ }
+ 
+ /**
+@@ -220,10 +231,17 @@ export const TRAE_OAUTH_HOST = 'https://api.trae.com.cn'
+ export const TRAE_CONSOLE_HOST = 'https://www.trae.cn'
+ 
+ /**
+- * 兜底模型目录（32 个，对齐 Go 端 staticModels）。
++ * 兜底模型目录（33 个：32 个对齐 Go 端 staticModels + Kuka-T 手工补录）。
+  *
+  * 来源：`handler.go:247-280`，2026-08 实测快照。
+  * 顺序照抄 Go 端，不重排。远端可用时完全采信远端，本表只在远端整体失败时顶替。
++ *
++ * ⚠️ **`Kuka-T` 为 2026-12-03 手工补录**：TRAE 上线 Kuka T（Seed 匿名新模型，
++ * 免费内测，UI 显示 1M Max 上下文 + 图片理解）。上游 API 的精确
++ * `config_name` 与 200K 之外的窗口值未公开确证，故按目录命名惯例取 `Kuka-T`、
++ * 窗口沿用全表实测主流值 200K。`forceInclude: true` 让它在远端目录正常
++ * 返回时也出现（否则会被远端整体顶替而永远看不见）；远端若已下发同名
++ * 条目则以远端为准。
+  */
+ const TRAE_FALLBACK_MODELS: readonly TraeFallbackModel[] = [
+   { id: 'DeepSeek-V4-Flash-Official', name: 'DeepSeek V4 Flash Official', contextWindow: 200_000 },
+@@ -258,6 +276,7 @@ const TRAE_FALLBACK_MODELS: readonly TraeFallbackModel[] = [
+   { id: 'explore_sub_agent_v13', name: 'Explore Sub Agent V13', contextWindow: 200_000, isHidden: true },
+   { id: 'explore_sub_agent_v2', name: 'Explore Sub Agent V2', contextWindow: 200_000, isHidden: true },
+   { id: 'summary', name: 'Summary', contextWindow: 200_000, isHidden: true },
++  { id: 'Kuka-T', name: 'Kuka-T', contextWindow: 200_000, forceInclude: true },
+ ]
+ 
+ /**
+diff --git a/tests/unit/catalog-fresh-adapters.spec.ts b/tests/unit/catalog-fresh-adapters.spec.ts
+index cb4639bb..dcf82ba9 100644
+--- a/tests/unit/catalog-fresh-adapters.spec.ts
++++ b/tests/unit/catalog-fresh-adapters.spec.ts
+@@ -29,6 +29,7 @@ import { CodeArtsAdapter } from '../../src/llm-adapter.js'
+ import { LobsteraiAdapter } from '../../src/lobsterai-adapter.js'
+ import { LoomyAdapter } from '../../src/loomy-adapter.js'
+ import { MinimaxAdapter } from '../../src/minimax-adapter.js'
++import { MINIMAX } from '../../src/minimax-product.js'
+ import { RaccoonAdapter } from '../../src/raccoon-adapter.js'
+ import { TraeAdapter } from '../../src/trae-adapter.js'
+ import { ZcodeAdapter } from '../../src/zcode-adapter.js'
+@@ -68,7 +69,11 @@ const A_FAMILY: readonly {
+   build: (options: AOptions) => { listModels: (provider: string) => Promise<readonly unknown[]> }
+ }[] = [
+   { id: 'loomy', build: (o) => new LoomyAdapter(o as never) },
+-  { id: 'minimax', build: (o) => new MinimaxAdapter(o as never) },
++  // ⚠️ 去掉 forceInclude 的 M4，避免注入打乱本文件"远端 2 条 ⇒ 目录 2 条"的断言。
++  { id: 'minimax', build: (o) => new MinimaxAdapter({
++    ...o,
++    product: { ...MINIMAX, fallbackModels: MINIMAX.fallbackModels.filter((m) => m.forceInclude !== true) },
++  } as never) },
+   { id: 'raccoon', build: (o) => new RaccoonAdapter(o as never) },
+   { id: 'zcode', build: (o) => new ZcodeAdapter(o as never) },
+ ]
+diff --git a/tests/unit/codearts-effort-plan.spec.ts b/tests/unit/codearts-effort-plan.spec.ts
+index 37396abc..ffe1d6bd 100644
+--- a/tests/unit/codearts-effort-plan.spec.ts
++++ b/tests/unit/codearts-effort-plan.spec.ts
+@@ -16,7 +16,14 @@
+  * | `glm-5.3` / `glm-5.3-flash` | `low` / `high` / `max` |
+  * | `deepseek-v4.1-flash` / `-1017` | `none` / `low` / `medium` / `high` / `xhigh` / `max` |
+  * | `GLM-5.2` | `none` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max` |
+- * | `kimi-*` / `openpangu-*` | **不校验** ⇒ 保持两档、不编枚举 |
++ * | `openpangu-*` | **不校验** ⇒ 保持两档、不编枚举 |
++ *
++ * ## Kimi K3 系（2026-12-01 补）
++ *
++ * CodeArts 网关对 `kimi-k3` / `kimi-k3.1-pro` **不校验** `reasoning_effort`
++ *（发 `__bogus__` 仍回 200）⇒ 枚举取**模型官方文档**：`low` / `high` / `max`，
++ * 默认 `max`，且**始终思考**（`thinking` 字段不支持）。
++ * 用户要求的 `xhigh` 上游并不存在 ⇒ 做成**界面别名**，出站显式落到 `max`。
+  */
+ import { describe, expect, it } from 'vitest'
+ import { codeartsEffortsFor, codeartsThinkingFields } from '../../src/llm-adapter.js'
+@@ -37,15 +44,22 @@ describe('codeartsEffortsFor：按模型声明真实档位', () => {
+   it('★★★ `off`/`on` 两个旧 id 必须仍在（否则存过它们的用户整轮失败）', () => {
+     // `dsh-llm` 的 `resolveCallWithInfo()` 对显式请求档位**严格校验**，
+     // 不在声明里就抛 `UNSUPPORTED_REASONING_EFFORT` ⇒ **整轮对话失败**，不是降级。
+-    for (const model of ['glm-5.3', 'GLM-5.2', 'deepseek-v4.1-flash', '手填-id']) {
++    for (const model of ['glm-5.3', 'GLM-5.2', 'deepseek-v4.1-flash', 'kimi-k3', 'kimi-k3.1-pro', '手填-id']) {
+       const ids = idsOf(model)
+       expect(ids[0], `${model} 的 off 必须在（旧存档里存过）`).toBe('off')
+       expect(ids.at(-1), `${model} 的 on 必须在（旧存档里存过）`).toBe('on')
+     }
+   })
+ 
+-  it('★★★ 未登记模型（kimi/openpangu/手填）保持两档 —— 不编枚举', () => {
+-    for (const model of ['kimi-k3', 'kimi-k3.1-pro', 'openpangu-2.1-pro', '手填-id']) {
++  it('★★★ Kimi K3 系：官方三档 + `xhigh` 界面别名（按强度序排）', () => {
++    // 强度序：low(3) < high(5) < xhigh(7) < max(8)；`on` 恒在最右（旧 id 定位）。
++    for (const model of ['kimi-k3', 'kimi-k3.1-pro']) {
++      expect(idsOf(model), model).toEqual(['off', 'low', 'high', 'xhigh', 'max', 'on'])
++    }
++  })
++
++  it('★★★ 未登记模型（openpangu/手填）保持两档 —— 不编枚举', () => {
++    for (const model of ['openpangu-2.1-pro', '手填-id']) {
+       expect(idsOf(model), `${model} 上游不校验 reasoning_effort ⇒ 任何枚举都是推测`).toEqual(['off', 'on'])
+     }
+   })
+@@ -77,7 +91,22 @@ describe('codeartsThinkingFields：出站字段（两个只发一个，绝不并
+   })
+ 
+   it('★★ 未登记模型保持旧的布尔行为（我们对它的枚举一无所知）', () => {
+-    expect(codeartsThinkingFields('kimi-k3', 'off')).toEqual({ enable_thinking: false })
+-    expect(codeartsThinkingFields('kimi-k3', 'on')).toEqual({ enable_thinking: true })
++    expect(codeartsThinkingFields('openpangu-2.1-pro', 'off')).toEqual({ enable_thinking: false })
++    expect(codeartsThinkingFields('openpangu-2.1-pro', 'on')).toEqual({ enable_thinking: true })
++  })
++
++  it('★★★ Kimi K3 系：`xhigh` 显式落到 `max`，`off` 如实退到最弱档', () => {
++    // ⚠️ `xhigh` 上游不存在 —— **绝不能原样发出去**赌「非法值静默回落」。
++    expect(codeartsThinkingFields('kimi-k3', 'xhigh')).toEqual({ reasoning_effort: 'max' })
++    expect(codeartsThinkingFields('kimi-k3.1-pro', 'xhigh')).toEqual({ reasoning_effort: 'max' })
++    // 默认档 / `on` ⇒ 最强（官方默认也是 max）。
++    expect(codeartsThinkingFields('kimi-k3.1-pro', 'on')).toEqual({ reasoning_effort: 'max' })
++    expect(codeartsThinkingFields('kimi-k3.1-pro', undefined)).toEqual({ reasoning_effort: 'max' })
++    // K3 始终思考、`enable_thinking:false` 实测到不了 0 ⇒ 如实退到 low。
++    expect(codeartsThinkingFields('kimi-k3', 'off')).toEqual({ reasoning_effort: 'low' })
++    expect(codeartsThinkingFields('kimi-k3.1-pro', 'off')).toEqual({ reasoning_effort: 'low' })
++    // 显式档位仍原样透传。
++    expect(codeartsThinkingFields('kimi-k3.1-pro', 'low')).toEqual({ reasoning_effort: 'low' })
++    expect(codeartsThinkingFields('kimi-k3.1-pro', 'high')).toEqual({ reasoning_effort: 'high' })
+   })
+ })
+diff --git a/tests/unit/minimax-adapter.spec.ts b/tests/unit/minimax-adapter.spec.ts
+index ef584259..c9eaa37f 100644
+--- a/tests/unit/minimax-adapter.spec.ts
++++ b/tests/unit/minimax-adapter.spec.ts
+@@ -10,7 +10,25 @@ import {
+ import { fallbackToEntry, type MinimaxCredential, type MinimaxModelEntry } from '../../src/minimax.js'
+ import { MINIMAX, MINIMAX_INTL } from '../../src/minimax-product.js'
+ 
+-const [M31, M3, HS, M27] = MINIMAX.fallbackModels.map(fallbackToEntry)
++// 按 id 取，避免兜底表新增条目（如手工补录的 M4）时位置解构整体错位。
++const entryById = (id: string) => {
++  const found = MINIMAX.fallbackModels.find((m) => m.id === id)
++  if (!found) throw new Error(`兜底表缺条目：${id}`)
++  return fallbackToEntry(found)
++}
++const M31 = entryById('MiniMax-M3.1-Flash-Preview')
++const M3 = entryById('MiniMax-M3')
++const HS = entryById('MiniMax-M2.7-highspeed')
++const M27 = entryById('MiniMax-M2.7')
++
++// ⚠️ 默认去掉 forceInclude 条目（M4），避免"手工补录注入"打乱大量按远端 id
++//    精确断言的用例；forceInclude 行为由专门用例覆盖。
++const stripForce = <T extends typeof MINIMAX>(product: T): T => ({
++  ...product,
++  fallbackModels: product.fallbackModels.filter((m) => m.forceInclude !== true),
++})
++const MINIMAX_NO_FORCE = stripForce(MINIMAX)
++const MINIMAX_INTL_NO_FORCE = stripForce(MINIMAX_INTL)
+ 
+ function makeAdapter(): MinimaxAdapter {
+   return new MinimaxAdapter({
+@@ -18,7 +36,7 @@ function makeAdapter(): MinimaxAdapter {
+     resolveCredential: async () => undefined,
+     refresh: async () => {},
+     fetchRemoteModels: async () => [M31, M3, HS, M27],
+-    product: MINIMAX,
++    product: MINIMAX_NO_FORCE,
+   })
+ }
+ 
+@@ -152,6 +170,32 @@ describe('resolveModel', () => {
+ })
+ 
+ describe('listModels', () => {
++  it('★ forceInclude 条目（M4）在远端目录正常返回时仍可见', async () => {
++    const adapter = new MinimaxAdapter({
++      credentialRef: 'MINIMAX_ACCESS_TOKEN' as never,
++      resolveCredential: async () => undefined,
++      refresh: async () => {},
++      fetchRemoteModels: async () => [M31],
++      product: MINIMAX,
++    })
++    const ids = (await adapter.listModels('minimax')).map((m) => m.id)
++    expect(ids).toEqual(['MiniMax-M3.1-Flash-Preview', 'MiniMax-M4'])
++  })
++
++  it('★ 远端已下发同名 forceInclude 条目时以远端为准（不重复）', async () => {
++    const remoteM4 = { ...entryById('MiniMax-M4'), name: '远端 M4' }
++    const adapter = new MinimaxAdapter({
++      credentialRef: 'MINIMAX_ACCESS_TOKEN' as never,
++      resolveCredential: async () => undefined,
++      refresh: async () => {},
++      fetchRemoteModels: async () => [remoteM4],
++      product: MINIMAX,
++    })
++    const models = await adapter.listModels('minimax')
++    expect(models.filter((m) => m.id === 'MiniMax-M4')).toHaveLength(1)
++    expect(models.find((m) => m.id === 'MiniMax-M4')?.name).toBe('远端 M4')
++  })
++
+   it('列出 4 个模型', async () => {
+     const adapter = makeAdapter()
+     const models = await adapter.listModels('minimax')
+@@ -208,7 +252,7 @@ describe('stream', () => {
+         }),
+         refresh: async () => {},
+         fetchRemoteModels: async () => [M31, M3, HS, M27],
+-        product: MINIMAX,
++        product: MINIMAX_NO_FORCE,
+       })
+       const chunks: unknown[] = []
+       for await (const c of adapter.stream({
+@@ -245,7 +289,7 @@ describe('stream', () => {
+         }),
+         refresh: async () => {},
+         fetchRemoteModels: async () => [M31, M3, HS, M27],
+-        product: MINIMAX,
++        product: MINIMAX_NO_FORCE,
+       })
+       await expect(adapter.stream({ model: 'MiniMax-M3', messages: [] } as never).next())
+         .rejects.toMatchObject({ code: 'QUOTA_EXCEEDED' })
+@@ -289,7 +333,7 @@ describe('stream', () => {
+         }),
+         refresh: async () => {},
+         fetchRemoteModels: async () => [M31, M3, HS, M27],
+-        product: MINIMAX_INTL,
++        product: MINIMAX_INTL_NO_FORCE,
+       })
+       const error = await adapter.stream({ model: 'MiniMax-M3', messages: [] } as never)
+         .next().catch((e: unknown) => e as { code?: string; message?: string })
+@@ -337,7 +381,7 @@ describe('stream', () => {
+         }),
+         refresh: async () => {},
+         fetchRemoteModels: async () => [M31, M3, HS, M27],
+-        product: MINIMAX_INTL,
++        product: MINIMAX_INTL_NO_FORCE,
+       })
+       const error = await adapter.stream({ model: 'MiniMax-M3', messages: [] } as never)
+         .next().catch((e: unknown) => e as { code?: string; message?: string })
+@@ -375,7 +419,7 @@ describe('stream', () => {
+         }),
+         refresh: async () => {},
+         fetchRemoteModels: async () => [M31, M3, HS, M27],
+-        product: MINIMAX,
++        product: MINIMAX_NO_FORCE,
+       })
+       for await (const _ of adapter.stream({ model: 'MiniMax-M3', messages: [] } as never)) void _
+       const body = JSON.parse(bodies[0] ?? '{}')
+@@ -412,7 +456,7 @@ function adapterWithEntries(entries: readonly MinimaxModelEntry[]): MinimaxAdapt
+     resolveCredential: async () => undefined,
+     refresh: async () => {},
+     fetchRemoteModels: async () => entries,
+-    product: MINIMAX,
++    product: MINIMAX_NO_FORCE,
+   })
+ }
+ 
+@@ -461,7 +505,7 @@ describe('listModels（判别力与门控）', () => {
+       resolveCredential: async () => undefined,
+       refresh: async () => {},
+       fetchRemoteModels: async () => [M31, M3, HS, M27],
+-      product: MINIMAX,
++      product: MINIMAX_NO_FORCE,
+       accountPool: {
+         disabledModelsFor: () => new Set<string>(),
+         hasLoggedInAccount: async () => false,
+@@ -476,7 +520,7 @@ describe('listModels（判别力与门控）', () => {
+       resolveCredential: async () => undefined,
+       refresh: async () => {},
+       fetchRemoteModels: async () => [M31, M3, HS, M27],
+-      product: MINIMAX,
++      product: MINIMAX_NO_FORCE,
+       accountPool: {
+         disabledModelsFor: () => new Set<string>(),
+         hasLoggedInAccount: async () => true,
+@@ -491,7 +535,7 @@ describe('listModels（判别力与门控）', () => {
+       resolveCredential: async () => undefined,
+       refresh: async () => {},
+       fetchRemoteModels: async () => [M31, M3, HS, M27],
+-      product: MINIMAX,
++      product: MINIMAX_NO_FORCE,
+       accountPool: {
+         disabledModelsFor: () => new Set(['MiniMax-M3']),
+         hasLoggedInAccount: async () => true,
+@@ -520,7 +564,7 @@ describe('listModels（判别力与门控）', () => {
+     expect(resolved.context?.contextWindow).toBe(333_333)
+   })
+ 
+-  it('远端失败时回退兜底表（4 条）', async () => {
++  it('远端失败时回退兜底表（5 条，含手工补录的 M4）', async () => {
+     const adapter = new MinimaxAdapter({
+       credentialRef: 'MINIMAX_ACCESS_TOKEN' as never,
+       resolveCredential: async () => undefined,
+@@ -528,7 +572,7 @@ describe('listModels（判别力与门控）', () => {
+       fetchRemoteModels: async () => { throw new Error('boom') },
+       product: MINIMAX,
+     })
+-    expect(await adapter.listModels('minimax')).toHaveLength(4)
++    expect(await adapter.listModels('minimax')).toHaveLength(5)
+   })
+ })
+ 
+@@ -570,7 +614,7 @@ describe('providerInfo / prepareCall / registerMinimaxLlm', () => {
+       resolveCredential: async () => undefined,
+       refresh: async () => {},
+       fetchRemoteModels: async () => [M31, M3, HS, M27],
+-      product: MINIMAX,
++      product: MINIMAX_NO_FORCE,
+     })
+     expect(adapter).toBeInstanceOf(MinimaxAdapter)
+     // 唯一一次登记就是 adapter 路由：configurable 目录一次都没碰。
+@@ -596,7 +640,7 @@ describe('MinimaxAdapter 目录缓存语义（★ 兜底表不进缓存）', ()
+       resolveCredential: async () => undefined,
+       refresh: async () => {},
+       fetchRemoteModels,
+-      product: MINIMAX,
++      product: MINIMAX_NO_FORCE,
+     })
+   }
+ 
+@@ -848,7 +892,7 @@ describe('MinimaxAdapter 请求级账号轮换（余额耗尽无感切号）', (
+       refresh: options.refresh ?? (async () => {}),
+       fetchRemoteModels: async () => [M31, M3, HS, M27],
+       ...options.accountPool === undefined ? {} : { accountPool: options.accountPool as never },
+-      product: MINIMAX,
++      product: MINIMAX_NO_FORCE,
+     })
+   }
+ 
+@@ -1003,7 +1047,7 @@ describe('MinimaxAdapter 请求级账号轮换（余额耗尽无感切号）', (
+       }),
+       refresh: async () => { throw new Error('invalid_grant: refresh token dead') },
+       fetchRemoteModels: async () => [M31, M3, HS, M27],
+-      product: MINIMAX,
++      product: MINIMAX_NO_FORCE,
+       warn: (message: string) => { warnings.push(message) },
+     } as never)
+     const { chunks } = await withFetch((async () => {
+diff --git a/tests/unit/minimax-auth.spec.ts b/tests/unit/minimax-auth.spec.ts
+index 67af0b7b..f94de9ce 100644
+--- a/tests/unit/minimax-auth.spec.ts
++++ b/tests/unit/minimax-auth.spec.ts
+@@ -130,7 +130,7 @@ describe('fetchModels', () => {
+       fetchModelsWith: (c: unknown) => Promise<readonly { id: string }[]>
+     }).fetchModelsWith(CRED)
+     expect(models.map((m) => m.id)).toEqual([
+-      'MiniMax-M3.1-Flash-Preview', 'MiniMax-M3', 'MiniMax-M2.7-highspeed', 'MiniMax-M2.7',
++      'MiniMax-M4', 'MiniMax-M3.1-Flash-Preview', 'MiniMax-M3', 'MiniMax-M2.7-highspeed', 'MiniMax-M2.7',
+     ])
+   })
+ 
+@@ -142,7 +142,7 @@ describe('fetchModels', () => {
+     const models = await (auth as unknown as {
+       fetchModelsWith: (c: unknown) => Promise<readonly { id: string }[]>
+     }).fetchModelsWith(CRED)
+-    expect(models).toHaveLength(4)
++    expect(models).toHaveLength(5)
+   })
+ 
+   /**
+diff --git a/tests/unit/minimax-intl.spec.ts b/tests/unit/minimax-intl.spec.ts
+index fa49d6a0..f9eae3d3 100644
+--- a/tests/unit/minimax-intl.spec.ts
++++ b/tests/unit/minimax-intl.spec.ts
+@@ -819,7 +819,7 @@ describe('★★ 重试接线：业务路径真的走了带重试的发送入口
+     const auth = new MinimaxAuth(makeContext(), { product: MINIMAX_INTL, fetchImpl: fetcher })
+     const models = await auth.fetchModelsWith(credential())
+     expect(calls(), '目录路径没有接上重试（`fetchRawModels` 的包装被摘掉了）').toBe(2)
+-    // ⚠️ 反向判据：兜底表的首条是 `MiniMax-M3.1-Flash-Preview`，远端给的是 `MiniMax-M3`
++    // ⚠️ 反向判据：兜底表里没有 `MiniMax-M3`（远端给的正是它）
+     //    ⇒ 若重试没生效而回落了兜底表，这条会红（不只是"调用次数不对"）。
+     expect(models.map((m) => m.id), '拿到的是兜底表而不是远端目录').toContain('MiniMax-M3')
+   })
+diff --git a/tests/unit/minimax-product.spec.ts b/tests/unit/minimax-product.spec.ts
+index 663144b2..66c62638 100644
+--- a/tests/unit/minimax-product.spec.ts
++++ b/tests/unit/minimax-product.spec.ts
+@@ -54,12 +54,15 @@ describe('MINIMAX 产品配置', () => {
+ 
+   it('兜底表逐条镜像远端实测值', () => {
+     expect(MINIMAX.fallbackModels.map((m) => m.id)).toEqual([
++      'MiniMax-M4',
+       'MiniMax-M3.1-Flash-Preview',
+       'MiniMax-M3',
+       'MiniMax-M2.7-highspeed',
+       'MiniMax-M2.7',
+     ])
+-    const [m31, m3, hs, m27] = MINIMAX.fallbackModels
++    const [m4, m31, m3, hs, m27] = MINIMAX.fallbackModels
++    expect(m4.contextWindow).toBe(1_000_000)
++    expect(m4.maxTokens).toBe(131_072)
+     // ⚠️ 档位表有 1M 档就填 1M（与 Qoder 同口径）
+     expect(m31.contextWindow).toBe(1_000_000)
+     expect(m3.contextWindow).toBe(1_000_000)
+@@ -70,13 +73,15 @@ describe('MINIMAX 产品配置', () => {
+     expect(hs.supportsImage).toBe(false)
+   })
+ 
+-  it('⚠️ 只有 M3.1-Flash-Preview 有档位', () => {
++  it('⚠️ 只有 M4 与 M3.1-Flash-Preview 有档位', () => {
+     const withEffort = MINIMAX.fallbackModels.filter((m) => m.effortOptions !== undefined)
+-    expect(withEffort.map((m) => m.id)).toEqual(['MiniMax-M3.1-Flash-Preview'])
++    expect(withEffort.map((m) => m.id)).toEqual(['MiniMax-M4', 'MiniMax-M3.1-Flash-Preview'])
+     expect(withEffort[0]?.effortOptions).toEqual([
+       'default', 'low', 'medium', 'high', 'xhigh', 'max',
+     ])
+     expect(withEffort[0]?.defaultEffort).toBe('default')
++    expect(withEffort[1]?.effortOptions).toEqual(withEffort[0]?.effortOptions)
++    expect(withEffort[1]?.defaultEffort).toBe('default')
+   })
+ 
+   it('⚠️ 兜底表的窗口与远端归一口径一致（改归一规则忘改兜底表时这条会红）', () => {
+diff --git a/tests/unit/trae-adapter.spec.ts b/tests/unit/trae-adapter.spec.ts
+index bcafae45..6a612a56 100644
+--- a/tests/unit/trae-adapter.spec.ts
++++ b/tests/unit/trae-adapter.spec.ts
+@@ -103,7 +103,12 @@ function makeAdapter(options: {
+     ...options.now === undefined ? {} : { now: options.now },
+     ...options.accountPool === undefined ? {} : { accountPool: options.accountPool as never },
+     ...options.readImage === undefined ? {} : { readImage: options.readImage },
+-    product: options.product ?? TRAE,
++    // ⚠️ 默认去掉 forceInclude 条目（Kuka-T），避免远端路径的"手工补录注入"
++    //    打乱本文件大量按远端 id 精确断言的用例；forceInclude 行为由专门用例覆盖。
++    product: options.product ?? {
++      ...TRAE,
++      fallbackModels: TRAE.fallbackModels.filter((m) => m.forceInclude !== true),
++    },
+   })
+   return { adapter, fetcher, refresh }
+ }
+@@ -144,10 +149,34 @@ describe('TRAE 适配器 · listModels', () => {
+     ])
+   })
+ 
+-  it('远端不可用时回退产品兜底目录（28 个可见条目）', async () => {
++  it('★ forceInclude 条目（Kuka-T）在远端目录正常返回时仍可见', async () => {
++    // 真实缺陷：远端目录会整体顶替兜底表，手工补录的新模型仅加进兜底表
++    // ⇒ 用户在选择器里**永远看不到**（远端一直可用）。forceInclude 让它在
++    //    远端路径下也被注入。
++    const { adapter } = makeAdapter({
++      product: TRAE,
++      remoteModels: [{ id: 'remote-1', name: 'Remote One' }],
++    })
++    const ids = (await adapter.listModels('trae')).map((m) => m.id)
++    expect(ids).toContain('remote-1')
++    expect(ids).toContain('Kuka-T')
++  })
++
++  it('★ 远端已下发同名 forceInclude 条目时以远端为准（不重复、不覆盖）', async () => {
++    const { adapter } = makeAdapter({
++      product: TRAE,
++      remoteModels: [{ id: 'Kuka-T', name: '远端 Kuka-T' }],
++    })
++    const models = await adapter.listModels('trae')
++    expect(models.filter((m) => m.id === 'Kuka-T')).toHaveLength(1)
++    expect(models.find((m) => m.id === 'Kuka-T')?.name).toBe('远端 Kuka-T')
++  })
++
++  it('远端不可用时回退产品兜底目录（可见条目）', async () => {
+     const { adapter } = makeAdapter()
+     const models = await adapter.listModels('trae')
+-    const visible = TRAE.fallbackModels.filter((m) => m.isHidden !== true)
++    const visible = TRAE.fallbackModels
++      .filter((m) => m.isHidden !== true && m.forceInclude !== true)
+     expect(models).toHaveLength(visible.length)
+     expect(models[0]!.id).toBe(visible[0]!.id)
+   })
+@@ -421,7 +450,8 @@ describe('TRAE 适配器 · listModels', () => {
+   it('兜底目录始终剔除 isHidden 条目（28 个可见）', async () => {
+     const { adapter } = makeAdapter()
+     const ids = (await adapter.listModels('trae')).map((m) => m.id)
+-    const visibleCount = TRAE.fallbackModels.filter((m) => m.isHidden !== true).length
++    const visibleCount = TRAE.fallbackModels
++      .filter((m) => m.isHidden !== true && m.forceInclude !== true).length
+     expect(ids).toHaveLength(visibleCount)
+     for (const hidden of ['browser_use_subagent', 'explore_sub_agent_v2', 'summary']) {
+       expect(ids, hidden).not.toContain(hidden)
+diff --git a/tests/unit/trae-product.spec.ts b/tests/unit/trae-product.spec.ts
+index ead7b49e..c1db6925 100644
+--- a/tests/unit/trae-product.spec.ts
++++ b/tests/unit/trae-product.spec.ts
+@@ -97,9 +97,9 @@ describe('TRAE 产品配置', () => {
+ })
+ 
+ describe('TRAE 兜底模型目录', () => {
+-  it('含 32 个模型（对齐 Go 端 staticModels 数量）', () => {
+-    // handler.go:247-280 的 staticModels 共 32 条。
+-    expect(TRAE.fallbackModels).toHaveLength(32)
++  it('含 33 个模型（32 条 Go 端 staticModels + Kuka-T 手工补录）', () => {
++    // handler.go:247-280 的 staticModels 共 32 条；Kuka-T 为 2026-12-03 手工补录。
++    expect(TRAE.fallbackModels).toHaveLength(33)
+   })
+ 
+   it('每个条目的 id / name / contextWindow 均完整有效', () => {
+@@ -120,7 +120,7 @@ describe('TRAE 兜底模型目录', () => {
+   it('覆盖逆向报告中列出的关键模型', () => {
+     const ids = new Set(TRAE.fallbackModels.map((m) => m.id))
+     for (const id of [
+-      'DeepSeek-V4-Flash-Official', 'Doubao-Seed-2.1-Pro', 'glm-5.2', 'glm-5',
++      'Kuka-T', 'DeepSeek-V4-Flash-Official', 'Doubao-Seed-2.1-Pro', 'glm-5.2', 'glm-5',
+       'DeepSeek-V4-Pro', 'DeepSeek-V4-Flash', 'kimi-k3', 'kimi-k2.6', 'minimax-m3',
+     ]) {
+       expect(ids.has(id), id).toBe(true)
+@@ -131,6 +131,8 @@ describe('TRAE 兜底模型目录', () => {
+     expect(TRAE.fallbackModels[0]!.id).toBe('DeepSeek-V4-Flash-Official')
+     expect(TRAE.fallbackModels[6]!.id).toBe('glm-5.2')
+     expect(TRAE.fallbackModels[31]!.id).toBe('summary')
++    // Kuka-T 是手工补录，追加在原表末尾，不打乱前 32 条的顺序。
++    expect(TRAE.fallbackModels[32]!.id).toBe('Kuka-T')
+   })
+ 
+   it('contextWindow 为实测的 200000（旧的 131072 是估值，已被推翻）', () => {
+diff --git a/tests/unit/astudio-route-failure.spec.ts b/tests/unit/astudio-route-failure.spec.ts
+new file mode 100644
+index 00000000..6ac6c2bf
+--- /dev/null
++++ b/tests/unit/astudio-route-failure.spec.ts
+@@ -0,0 +1,234 @@
++/**
++ * astudio-route-failure.spec.ts —— AStudio「目录可下发但推理网关无路由」的两条防线。
++ *
++ * 2026-11-30 用户报障：`no category route found`（截图，5 次重试）。真机取证：
++ * - 目录 `GET /api/v1/model-manager/models` 下发 9 个模型，其中
++ *   `zhipu/glm-5.3` / `zhipu/glm-5.3-flash` 带命名空间前缀（`visibility:list`）；
++ * - 推理网关 `POST /responses` 对这两个 id 回 **HTTP 200 + `response.failed`**：
++ *   `{"error":{"code":"model_not_found","message":"no category route found"}}`；
++ *   去前缀 `glm-5.3` 仍失败，裸 slug（`xopglm52`）正常；
++ * - 共享消费器原本把 SSE `data.error` 恒归 `SERVER`（可重试）⇒ 白重试 5 次，
++ *   而同一报文走 HTTP 非 2xx 归 `PERMISSION_DENIED`（不可重试）—— 同一报文两条裁决。
++ *
++ * 零网络：全部输入是上述实测报文的字面量。
++ */
++import { describe, expect, it } from 'vitest'
++import { LlmError } from '@deepseek-ai/dsh-llm'
++import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
++import { createUserMessage } from '@deepseek-ai/dsh-llm'
++import { AstudioAdapter } from '../../src/astudio-adapter.js'
++import { ASTUDIO } from '../../src/astudio-product.js'
++import {
++  astudioErrorFieldsOf,
++  astudioOpenAiErrorFields,
++  astudioStreamErrorCodeOf,
++  astudioVisibleModels,
++  classifyAstudioError,
++  type AstudioCatalogModel,
++} from '../../src/astudio.js'
++import { astudioLlmErrorCode } from '../../src/astudio-adapter.js'
++import { consumeOpenAiSse } from '../../src/openai-compat.js'
++
++/** 目录条目工厂（只需 id / visibility）。 */
++function catalog(id: string, visibility = 'list'): AstudioCatalogModel {
++  return { id, name: id, visibility, raw: {} }
++}
++
++// ════════════════════════════════════════════════════════════════════════
++describe('astudioVisibleModels —— 剔除推理网关无路由的命名空间前缀 slug', () => {
++  it('带 `/` 的 slug 不进选择器（实测 zhipu/glm-5.3* 选中即 100% 失败）', () => {
++    const visible = astudioVisibleModels([
++      catalog('xopglm52'),
++      catalog('zhipu/glm-5.3'),
++      catalog('zhipu/glm-5.3-flash'),
++      catalog('spark-x2.6'),
++    ])
++    expect(visible.map((m) => m.id)).toEqual(['xopglm52', 'spark-x2.6'])
++  })
++
++  it('保留 hide 过滤与裸 slug 的全部合法形态（连字符 / 点）', () => {
++    const visible = astudioVisibleModels([
++      catalog('a/b'),
++      catalog('xopglm52'),
++      catalog('spark-x2.6-preview'),
++      catalog('builtin/secret', 'hide'),
++    ])
++    expect(visible.map((m) => m.id)).toEqual(['xopglm52', 'spark-x2.6-preview'])
++  })
++})
++
++// ════════════════════════════════════════════════════════════════════════
++describe('astudioStreamErrorCodeOf —— 流式错误帧与非 2xx 同码', () => {
++  const MODEL_NOT_FOUND = {
++    code: 'model_not_found',
++    type: 'upstream_error',
++    message: 'no category route found',
++  }
++
++  it('字段读取两条路径共用一份实现（HTTP 非 2xx / SSE 内嵌）', () => {
++    const body = JSON.stringify({ error: MODEL_NOT_FOUND })
++    expect(astudioOpenAiErrorFields(body)).toEqual(astudioErrorFieldsOf(MODEL_NOT_FOUND))
++  })
++
++  it('model_not_found → PERMISSION_DENIED（不可重试），与非 2xx 路径逐字一致', () => {
++    expect(astudioStreamErrorCodeOf(MODEL_NOT_FOUND)).toBe('PERMISSION_DENIED')
++    expect(classifyAstudioError(502, JSON.stringify({ error: MODEL_NOT_FOUND })).llmCode)
++      .toBe(astudioStreamErrorCodeOf(MODEL_NOT_FOUND))
++    expect(astudioLlmErrorCode(astudioStreamErrorCodeOf(MODEL_NOT_FOUND)!)).toBe('PERMISSION_DENIED')
++  })
++
++  it('no_valid_authorization → PERMISSION_DENIED；API_KEY_DISABLED → PERMISSION_DENIED', () => {
++    expect(astudioStreamErrorCodeOf({ code: 'no_valid_authorization', message: 'no order' }))
++      .toBe('PERMISSION_DENIED')
++    expect(astudioStreamErrorCodeOf({ code: 'API_KEY_DISABLED', message: 'please upgrade' }))
++      .toBe('PERMISSION_DENIED')
++  })
++
++  it('未登记线级码返回 undefined（消费器退回 SERVER，行为与修复前一致）', () => {
++    expect(astudioStreamErrorCodeOf({ code: 'some_new_code', message: 'm' })).toBeUndefined()
++    expect(astudioStreamErrorCodeOf({})).toBeUndefined()
++  })
++
++  it('rate-limit 线级码经适配器改名后仍是可重试的 RATE_LIMIT', () => {
++    expect(astudioLlmErrorCode(astudioStreamErrorCodeOf({ code: 'rate_limit_exceeded' })!))
++      .toBe('RATE_LIMIT')
++  })
++})
++
++// ════════════════════════════════════════════════════════════════════════
++describe('consumeOpenAiSse.errorCodeForFrame —— 行为级守卫', () => {
++  async function codeOf(error: Record<string, unknown>, withHook: boolean): Promise<string> {
++    const sse = `data: ${JSON.stringify({ error })}\n\n`
++    try {
++      for await (const _ of consumeOpenAiSse(new Response(sse), {}, {
++        label: 'astudio',
++        firstTokenTimeoutMs: 1_000,
++        chunkTimeoutMs: 1_000,
++        ...withHook
++          ? { errorCodeForFrame: (e) => astudioStreamErrorCodeOf(e) }
++          : {},
++      })) { /* 错误帧直接抛出，不会走到这里 */ }
++    } catch (error) {
++      expect(error).toBeInstanceOf(LlmError)
++      return (error as LlmError).code
++    }
++    throw new Error('期望消费器抛出错误，但流正常结束')
++  }
++
++  it('不传钩子：data.error 仍归 SERVER（既有行为逐字节不变）', async () => {
++    expect(await codeOf({ code: 'model_not_found', message: 'no category route found' }, false))
++      .toBe('SERVER')
++  })
++
++  it('传钩子：同一错误帧归 PERMISSION_DENIED（不再白重试 5 次）', async () => {
++    expect(await codeOf({ code: 'model_not_found', message: 'no category route found' }, true))
++      .toBe('PERMISSION_DENIED')
++  })
++
++  it('钩子抛错时退回 SERVER，不影响错误本身', async () => {
++    const sse = `data: ${JSON.stringify({ error: { message: 'boom' } })}\n\n`
++    try {
++      for await (const _ of consumeOpenAiSse(new Response(sse), {}, {
++        label: 'astudio',
++        firstTokenTimeoutMs: 1_000,
++        chunkTimeoutMs: 1_000,
++        errorCodeForFrame: () => { throw new Error('hook broken') },
++      })) { /* unreachable */ }
++    } catch (error) {
++      expect((error as LlmError).code).toBe('SERVER')
++      expect((error as Error).message).toContain('boom')
++      return
++    }
++    throw new Error('期望消费器抛出错误')
++  })
++})
++
++// ════════════════════════════════════════════════════════════════════════
++describe('AstudioAdapter.stream —— 真实链路：response.failed 帧不再白重试', () => {
++  const streamOf = (model: string): AstudioAdapter => new AstudioAdapter({
++    product: ASTUDIO,
++    fetchImpl: (async () => new Response('event: response.created\ndata: {}\n\n', {
++      status: 200,
++      headers: { 'content-type': 'text/event-stream' },
++    })) as unknown as typeof fetch,
++    resolveCredential: async () => ({ access_token: 'at' } as never),
++    warn: () => { /* 静音 */ },
++  })
++
++  const optionsOf = (model: string): GenerateOptions => ({
++    provider: 'astudio',
++    model,
++    messages: [createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } })],
++  } as unknown as GenerateOptions)
++
++  it('入口直接拦住带命名空间前缀的 slug（旧会话也不会再撞墙）', async () => {
++    try {
++      for await (const _ of streamOf('zhipu/glm-5.3-flash').stream(optionsOf('zhipu/glm-5.3-flash'))) {
++        /* 应直接抛出 */
++      }
++    } catch (error) {
++      expect(error).toBeInstanceOf(LlmError)
++      expect((error as LlmError).code).toBe('PERMISSION_DENIED')
++      expect((error as Error).message).toContain('no category route found')
++      return
++    }
++    throw new Error('期望适配器在入口拦截，但请求已发出')
++  })
++
++  it('builtin/<base64> 合法别名不被入口拦截（会走到 fetched 流）', async () => {
++    // builtin/eG9wZ2xtNTI = xopglm52 的合法内部别名；fetch 被调用说明未被入口拦截。
++    const fetcher = (async () => new Response('event: response.created\ndata: {}\n\n', {
++      status: 200, headers: { 'content-type': 'text/event-stream' },
++    })) as unknown as typeof fetch
++    const adapter = new AstudioAdapter({
++      product: ASTUDIO,
++      fetchImpl: fetcher,
++      resolveCredential: async () => ({ access_token: 'at' } as never),
++      warn: () => { /* 静音 */ },
++    })
++    // 只断言不抛「入口拦截」那条：流会因空响应产生别的结果，但不应是 PERMISSION_DENIED 的路由拦截文案。
++    try {
++      for await (const _ of adapter.stream(optionsOf('builtin/eG9wZ2xtNTI'))) { /* drain */ }
++    } catch (error) {
++      expect((error as Error).message).not.toContain('没有路由')
++    }
++  })
++
++  it('model_not_found / no category route found ⇒ PERMISSION_DENIED（不可重试码）', async () => {
++    const sse = [
++      'event: response.failed',
++      `data: ${JSON.stringify({
++        type: 'response.failed',
++        response: {
++          status: 'failed',
++          error: { code: 'model_not_found', message: 'no category route found' },
++        },
++      })}`,
++      '',
++    ].join('\n')
++    const adapter = new AstudioAdapter({
++      product: ASTUDIO,
++      fetchImpl: (async () => new Response(sse, {
++        status: 200,
++        headers: { 'content-type': 'text/event-stream' },
++      })) as unknown as typeof fetch,
++      resolveCredential: async () => ({ access_token: 'at' } as never),
++      warn: () => { /* 静音 */ },
++    })
++    const options = {
++      provider: 'astudio',
++      model: 'zhipu/glm-5.3-flash',
++      messages: [createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } })],
++    } as unknown as GenerateOptions
++    try {
++      for await (const _ of adapter.stream(options)) { /* 错误帧直接抛出 */ }
++    } catch (error) {
++      expect(error).toBeInstanceOf(LlmError)
++      expect((error as LlmError).code).toBe('PERMISSION_DENIED')
++      // 上游原文必须保留，不能客户端替换成「API 密钥无效」
++      expect((error as Error).message).toContain('no category route found')
++      return
++    }
++    throw new Error('期望适配器抛出错误，但流正常结束')
++  })
++})

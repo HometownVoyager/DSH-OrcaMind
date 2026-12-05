@@ -1,8 +1,8 @@
-#> 本地功能叠加补丁（source 未提交改动的兜底备份, 2026-11-29 自 841f76d3c5 = v0.2.3-alpha.3 导出）
-#> 内容: 会话回收站(trash) + session-log 全模型上传开关 + desktop 壳接线 + liveshare 端点表 + acp model-control 等 (68 文件)
+#> 本地功能叠加补丁（source 未提交改动的兜底备份, 2026-12-05 自 da0d984253 = v0.2.3-alpha.4 导出）
+#> 内容: 会话回收站(trash) + session-log 全模型上传开关 + desktop 壳接线 + liveshare 端点表 + acp model-control 等 (70 文件)
 #> 重放: git -C source apply ../Dependency/patches/local-features-overlay.patch
 diff --git a/apps/desktop/README.i18n.yaml b/apps/desktop/README.i18n.yaml
-index adeb1d9d44..c6d69b97fd 100644
+index 4cc5304a63..068c19e509 100644
 --- a/apps/desktop/README.i18n.yaml
 +++ b/apps/desktop/README.i18n.yaml
 @@ -33,8 +33,8 @@
@@ -28,7 +28,7 @@ index adeb1d9d44..c6d69b97fd 100644
    en: 617a89aeb28131b9
    zh: 4d84bd5d86501c86
 diff --git a/apps/desktop/README.md b/apps/desktop/README.md
-index c998faaaf0..34c0f4dce1 100644
+index 1efdb13b69..a419d54d59 100644
 --- a/apps/desktop/README.md
 +++ b/apps/desktop/README.md
 @@ -163,7 +163,7 @@ The product UI retains Web actions, including "Open In..." through the shared au
@@ -50,7 +50,7 @@ index c998faaaf0..34c0f4dce1 100644
  The browser-login waiting page offers a copy-link action for the current pending authorization, a loading indicator, and cancellation. Clipboard failures leave the copy action available for retry. Copy feedback resets after two seconds; the copied state disables the link until it resets. Welcome text uses Montserrat Light with system fallbacks; large action buttons keep the system font, while text buttons use Montserrat Light. English introductory copy is 24px throughout. Chinese introductory copy is 24px with a 26px product name. Login action buttons are 240px wide with 14px labels. Authorization status headings use 20px Montserrat Regular text. The API-key page uses a 20px heading and a 14px back action, with 84px between the secondary button’s bottom edge and the window bottom.
  
 diff --git a/apps/desktop/README.zh.md b/apps/desktop/README.zh.md
-index 926c90c126..281a149f17 100644
+index 1c910da4b8..c70615d878 100644
 --- a/apps/desktop/README.zh.md
 +++ b/apps/desktop/README.zh.md
 @@ -163,7 +163,7 @@ Electron 拥有 `$DSH_HOME/profiles/desktop`。其 `dependencies` 包含 pnpm 
@@ -72,10 +72,10 @@ index 926c90c126..281a149f17 100644
  等待浏览器登录时，欢迎页提供当前待授权请求的链接复制入口、加载指示和取消操作；剪贴板写入失败后可以重试复制，复制结果提示在两秒后恢复；已复制状态下链接禁用，恢复后可再次点击。Welcome 文字使用 Montserrat Light 并回退到系统字体，底部大按钮保留系统字体，文字按钮使用 Montserrat Light。英文欢迎正文及产品名均为 24px，中文欢迎正文为 24px、产品名为 26px。登录操作按钮宽 240px，文字为 14px。授权状态标题使用 20px Montserrat Regular 字重。API Key 页的标题为 20px，返回操作为 14px，次级按钮底边距窗口底部 84px。
  
 diff --git a/apps/desktop/src/ipc.ts b/apps/desktop/src/ipc.ts
-index 974d424922..61bdb89438 100644
+index d763e90fb3..55af45b74e 100644
 --- a/apps/desktop/src/ipc.ts
 +++ b/apps/desktop/src/ipc.ts
-@@ -48,6 +48,7 @@ export const DESKTOP_IPC = {
+@@ -49,6 +49,7 @@ export const DESKTOP_IPC = {
    sharedTexture: 'dsh-desktop:shared-texture',
    sharedTextureImported: 'dsh-desktop:shared-texture-imported',
    sharedTextureReleased: 'dsh-desktop:shared-texture-released',
@@ -83,7 +83,7 @@ index 974d424922..61bdb89438 100644
  } as const
  
  /** Desktop release update state rendered by desktop-owned UI. */
-@@ -111,6 +112,7 @@ export interface DshDesktopProductApi {
+@@ -112,6 +113,7 @@ export interface DshDesktopProductApi {
     * forwarding consumes it for the document's whole life, so plugins use frame forwarding instead.
     */
    readonly textures: SharedTextureClientExport
@@ -215,7 +215,7 @@ index ea261784b1..2c6d40054a 100644
  
  /** Replace named placeholders in one locale-owned message. */
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index c90a1101df..b6f401b501 100644
+index 8453e33dfd..a4f0b4e183 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
 @@ -38,7 +38,7 @@ import { installMicrophonePermissions } from './microphone-permissions.ts'
@@ -281,7 +281,7 @@ index c90a1101df..b6f401b501 100644
  function createWindow(preload: string, show = false, primary = false): BrowserWindow {
    const window = new BrowserWindow({
      width: 1280,
-@@ -343,8 +381,11 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
+@@ -346,8 +384,11 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
      window.on('restore', applyBackdrop)
      window.on('show', applyBackdrop)
    }
@@ -294,7 +294,7 @@ index c90a1101df..b6f401b501 100644
      if (isEditable) {
        items.push(
          { role: 'undo', enabled: editFlags.canUndo },
-@@ -353,21 +394,47 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
+@@ -356,21 +397,47 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
          { role: 'cut', enabled: editFlags.canCut },
          { role: 'copy', enabled: editFlags.canCopy },
          { role: 'paste', enabled: editFlags.canPaste },
@@ -348,7 +348,7 @@ index c90a1101df..b6f401b501 100644
      }
    })
    window.webContents.on('will-navigate', (event, url) => {
-@@ -444,7 +511,7 @@ async function main(): Promise<void> {
+@@ -447,7 +514,7 @@ async function main(): Promise<void> {
      ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
    const systemLanguages = app.getPreferredSystemLanguages()
    let locale = windowsLanguage === undefined
@@ -357,7 +357,7 @@ index c90a1101df..b6f401b501 100644
    windowsLanguage = locale.id
    let mandatoryPolicy: DesktopMandatoryUpdatePolicy | undefined
    let mandatoryUI: DesktopMandatoryUpdateWindow | undefined
-@@ -839,7 +906,8 @@ async function main(): Promise<void> {
+@@ -844,7 +911,8 @@ async function main(): Promise<void> {
      if (url.hostname === 'app') {
        if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
          || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
@@ -367,7 +367,7 @@ index c90a1101df..b6f401b501 100644
        }
        if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
          return Promise.resolve(new Response(null, { status: 503 }))
-@@ -1025,6 +1093,13 @@ async function main(): Promise<void> {
+@@ -1041,6 +1109,13 @@ async function main(): Promise<void> {
      assertProductSender(event)
      await openUpdatePrompt()
    })
@@ -381,7 +381,7 @@ index c90a1101df..b6f401b501 100644
  
    let configurationPrompt: Promise<void> | undefined
    const showConfigurationError = (): Promise<void> => {
-@@ -1366,9 +1441,8 @@ async function main(): Promise<void> {
+@@ -1382,9 +1457,8 @@ async function main(): Promise<void> {
          { type: 'separator' },
          editItem(currentDesktopLocale().messages.selectAll, 'A', ['control'], 'Ctrl+A'),
        ]
@@ -393,7 +393,7 @@ index c90a1101df..b6f401b501 100644
      })
      ipcMain.on(DESKTOP_IPC.windowsAppearance, (event, _language: unknown, color: unknown, symbolColor: unknown) => {
 diff --git a/apps/desktop/src/preload-app.ts b/apps/desktop/src/preload-app.ts
-index 428266a886..54a91d49b5 100644
+index 89f2b18c16..0e7fa73d2b 100644
 --- a/apps/desktop/src/preload-app.ts
 +++ b/apps/desktop/src/preload-app.ts
 @@ -35,6 +35,7 @@ function createProductApi(): DshDesktopProductApi {
@@ -510,7 +510,7 @@ index d1de8206f7..2d06adcae3 100644
  
  })
 diff --git a/apps/desktop/tests/main-startup.spec.ts b/apps/desktop/tests/main-startup.spec.ts
-index dda2a636e8..1f7b3d0453 100644
+index 07b7a1bc1c..6b4a3a1ebf 100644
 --- a/apps/desktop/tests/main-startup.spec.ts
 +++ b/apps/desktop/tests/main-startup.spec.ts
 @@ -85,6 +85,8 @@ const harness = await vi.hoisted(async () => {
@@ -539,7 +539,7 @@ index dda2a636e8..1f7b3d0453 100644
      protocolHandle: vi.fn<(scheme: string, handler: (request: Request) => Response | Promise<Response>) => void>(),
      applyRelease: vi.fn(() => { preparing.resolve(); return prepared.promise }),
      disableAllPlugins: vi.fn(async () => {
-@@ -307,6 +312,8 @@ const harness = await vi.hoisted(async () => {
+@@ -308,6 +313,8 @@ const harness = await vi.hoisted(async () => {
        updateInstall.mockReset().mockImplementation(async () => updateState)
        nativeTheme.removeAllListeners()
        nativeTheme.themeSource = 'system'; nativeTheme.shouldUseDarkColors = false
@@ -548,7 +548,7 @@ index dda2a636e8..1f7b3d0453 100644
        preparing = deferred(); prepared = deferred(); hostStarted = deferred()
        navigated = deferred(); dialogShown = deferred(); quitCompleted = deferred()
        policyBlocked = deferred()
-@@ -333,7 +340,8 @@ vi.mock('electron', () => ({
+@@ -335,7 +342,8 @@ vi.mock('electron', () => ({
    BrowserWindow: harness.FakeWindow,
    WebContentsView: harness.FakeView,
    dialog: harness.dialog,
@@ -558,7 +558,7 @@ index dda2a636e8..1f7b3d0453 100644
    nativeTheme: harness.nativeTheme,
    ipcMain: {
      on: harness.ipcOn,
-@@ -1401,6 +1409,10 @@ describe('desktop main startup', () => {
+@@ -1417,6 +1425,10 @@ describe('desktop main startup', () => {
      listener(event, 'en', '#1b1b1c', '#f9fafb')
      window.webContents.emit('context-menu', {}, { isEditable: false, selectionText: 'text', editFlags: { canCopy: true } })
      expect(harness.menu.buildFromTemplate).toHaveBeenLastCalledWith([{ role: 'copy', enabled: true, label: 'Copy', accelerator: '' }])
@@ -569,7 +569,7 @@ index dda2a636e8..1f7b3d0453 100644
      window.setTitleBarOverlay.mockClear()
      listener(event, 'en', 'url(file:///bad)', '#fff')
      expect(window.setTitleBarOverlay).not.toHaveBeenCalled()
-@@ -1702,7 +1714,7 @@ describe('desktop main startup', () => {
+@@ -1718,7 +1730,7 @@ describe('desktop main startup', () => {
      await import('../src/main.ts')
      await harness.preparing.promise
      const window = harness.windows[0]!
@@ -578,7 +578,7 @@ index dda2a636e8..1f7b3d0453 100644
      harness.menu.mockClear()
  
      window.webContents.emit('context-menu', {}, { isEditable: true, selectionText: 'text', editFlags })
-@@ -1710,7 +1722,8 @@ describe('desktop main startup', () => {
+@@ -1726,7 +1738,8 @@ describe('desktop main startup', () => {
        { role: 'undo', enabled: true, accelerator: '' }, { role: 'redo', enabled: false, accelerator: '' },
        { type: 'separator', accelerator: '' },
        { role: 'cut', enabled: true, accelerator: '' }, { role: 'copy', enabled: true, accelerator: '' },
@@ -588,7 +588,7 @@ index dda2a636e8..1f7b3d0453 100644
        { role: 'selectAll', enabled: true, accelerator: '' },
      ])
      expect(harness.popup).toHaveBeenCalledWith({ window })
-@@ -1723,6 +1736,112 @@ describe('desktop main startup', () => {
+@@ -1739,6 +1752,112 @@ describe('desktop main startup', () => {
      expect(harness.menu).not.toHaveBeenCalled()
    })
  
@@ -702,7 +702,7 @@ index dda2a636e8..1f7b3d0453 100644
      await readyForUpdate()
      const window = harness.windows[0]!
 diff --git a/apps/desktop/tests/preload-app.spec.ts b/apps/desktop/tests/preload-app.spec.ts
-index 88b92b957f..ffeea6475e 100644
+index e216554b56..6ef912b5be 100644
 --- a/apps/desktop/tests/preload-app.spec.ts
 +++ b/apps/desktop/tests/preload-app.spec.ts
 @@ -97,6 +97,15 @@ it('reads the local machine description only from the application main frame', a
@@ -791,10 +791,10 @@ index 7ca4512ad4..e9751d7b2e 100644
    private async resolveSelection(selection: ModelSelection, signal?: AbortSignal): Promise<ModelSelection> {
      const resolved: LlmCallConfig = await this.llm.resolveCallConfig(selection, signal)
 diff --git a/packages/acp/acp/tests/model-control.spec.ts b/packages/acp/acp/tests/model-control.spec.ts
-index f463eb99ad..153e4e82cd 100644
+index 715fa9af1a..17ee09ca59 100644
 --- a/packages/acp/acp/tests/model-control.spec.ts
 +++ b/packages/acp/acp/tests/model-control.spec.ts
-@@ -146,4 +146,52 @@ describe('ACP model configuration control', () => {
+@@ -150,4 +150,52 @@ describe('ACP model configuration control', () => {
      expect(restored.find(option => option.id === 'reasoning_effort')).toMatchObject({ currentValue: '' })
      expect(model.current()).toEqual({ provider: 'mock', model: 'mock' })
    })
@@ -884,10 +884,10 @@ index 5ff9684fa9..3f925d4e05 100644
     * Apply one remotely forwarded Session removal.
     * @param sessionId - removed Session identity.
 diff --git a/packages/api/session-controller/src/index.ts b/packages/api/session-controller/src/index.ts
-index 39eedbb176..b63e1c8e65 100644
+index 161f02ec36..833d4083b5 100644
 --- a/packages/api/session-controller/src/index.ts
 +++ b/packages/api/session-controller/src/index.ts
-@@ -17,6 +17,7 @@ import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek
+@@ -12,6 +12,7 @@ import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek
  import { canonicalClientTimeZone } from '@deepseek-ai/dsh-util-time'
  import { assertNever } from '@deepseek-ai/dsh-util-values'
  import type {} from '@deepseek-ai/dsh-api-remote-access'
@@ -895,7 +895,7 @@ index 39eedbb176..b63e1c8e65 100644
  import {
    ApiSessionAgentController,
    type ApiSessionAgentResult,
-@@ -200,6 +201,24 @@ export class SessionController extends TypertRemoteService {
+@@ -160,6 +161,24 @@ export class SessionController extends TypertRemoteService {
      ctx.on('session/disposed', (session) => {
        ctx.emit('api-session/removed', session.id)
      })
@@ -922,13 +922,14 @@ index 39eedbb176..b63e1c8e65 100644
          ctx.emit('api-session/added', this.listState.summaryFor(agent.session))
 diff --git a/packages/api/session-controller/tests/remote-events.host.spec.ts b/packages/api/session-controller/tests/remote-events.host.spec.ts
 new file mode 100644
-index 0000000000..1a42422525
+index 0000000000..dfd40b8520
 --- /dev/null
 +++ b/packages/api/session-controller/tests/remote-events.host.spec.ts
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,55 @@
 +import { Context } from '@deepseek-ai/cordis'
 +import AgentRegistry from '@deepseek-ai/dsh-agent'
-+import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
++import { SessionId } from '@deepseek-ai/dsh-session'
++import SessionStore from '@deepseek-ai/dsh-session-store'
 +import type {} from '@deepseek-ai/dsh-workspace'
 +import { describe, expect, it, vi } from 'vitest'
 +import { createSessionTestController } from './test-remote.ts'
@@ -1000,7 +1001,7 @@ index 7f8246aa66..88854bb06a 100644
  
  type WorkspaceBaselineFrame = Extract<WorkspaceFollowFrame, { type: 'baseline' }>
 diff --git a/packages/api/workspace-controller/src/client/model.ts b/packages/api/workspace-controller/src/client/model.ts
-index 779ffb1616..251946b970 100644
+index a26abdb5d2..929b883687 100644
 --- a/packages/api/workspace-controller/src/client/model.ts
 +++ b/packages/api/workspace-controller/src/client/model.ts
 @@ -4,6 +4,7 @@ import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
@@ -1011,7 +1012,7 @@ index 779ffb1616..251946b970 100644
  import type {
    WorkspaceArchiveSessionRequest,
    WorkspaceArchiveValue,
-@@ -15,6 +16,8 @@ import type {
+@@ -17,6 +18,8 @@ import type {
    WorkspaceOrderValue,
    WorkspacePinSessionRequest,
    WorkspacePinValue,
@@ -1020,7 +1021,7 @@ index 779ffb1616..251946b970 100644
    WorkspaceUnarchiveSessionRequest,
    WorkspaceUnpinSessionRequest,
    WorkspaceValue,
-@@ -257,6 +260,62 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
+@@ -280,6 +283,62 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
      return result
    }
  
@@ -1084,10 +1085,10 @@ index 779ffb1616..251946b970 100644
     * Replace the projection from one complete stream-generation baseline.
     * @param baseline - complete Workspace and archive projection.
 diff --git a/packages/api/workspace-controller/src/client/service.ts b/packages/api/workspace-controller/src/client/service.ts
-index 637cc4e57a..532d692789 100644
+index 1b43613434..71b73bdea8 100644
 --- a/packages/api/workspace-controller/src/client/service.ts
 +++ b/packages/api/workspace-controller/src/client/service.ts
-@@ -31,6 +31,20 @@ export class WorkspaceArchiveError extends Error {
+@@ -32,6 +32,20 @@ export class WorkspaceArchiveError extends Error {
    }
  }
  
@@ -1108,7 +1109,7 @@ index 637cc4e57a..532d692789 100644
  /** Bare observable source for the Workspace Controller snapshot. */
  export interface WorkspaceSource {
    /** Read the identity-stable current snapshot. */
-@@ -85,6 +99,20 @@ export interface IWorkspaces {
+@@ -86,6 +100,20 @@ export interface IWorkspaces {
     *   running work fails as `workspace/session-active`, its details naming what runs.
     */
    archiveSession(sessionId: SessionId, options?: { readonly stopActivity?: boolean }): Promise<void>
@@ -1129,7 +1130,7 @@ index 637cc4e57a..532d692789 100644
    /**
     * Unarchive a Session from the archived Session list.
     * @param sessionId - Session to unarchive.
-@@ -160,6 +188,19 @@ export class WorkspaceController extends Service implements IWorkspaces {
+@@ -169,6 +197,19 @@ export class WorkspaceController extends Service implements IWorkspaces {
      if (!result.ok) throw new WorkspaceArchiveError(result.error)
    }
  
@@ -1150,18 +1151,10 @@ index 637cc4e57a..532d692789 100644
      const result = await this.model.unarchiveSession(sessionId)
      if (!result.ok) throw commandError('session unarchive', result.error)
 diff --git a/packages/api/workspace-controller/src/commands.ts b/packages/api/workspace-controller/src/commands.ts
-index 2911aac4c8..7ff16950cb 100644
+index b2cf31e193..c78ba00d7a 100644
 --- a/packages/api/workspace-controller/src/commands.ts
 +++ b/packages/api/workspace-controller/src/commands.ts
-@@ -2,6 +2,7 @@
- 
- import type { Context } from '@deepseek-ai/cordis'
- import { brandString } from '@deepseek-ai/dsh-brand'
-+import type { SessionId } from '@deepseek-ai/dsh-session'
- import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
- import type { Workspace } from '@deepseek-ai/dsh-workspace'
- import {
-@@ -26,6 +27,8 @@ import type {
+@@ -31,6 +31,8 @@ import type {
    WorkspacePinSessionRequest,
    WorkspacePinValue,
    WorkspaceRenameRequest,
@@ -1170,7 +1163,7 @@ index 2911aac4c8..7ff16950cb 100644
    WorkspaceUnarchiveSessionRequest,
    WorkspaceUnpinSessionRequest,
    WorkspaceValue,
-@@ -167,18 +170,7 @@ export class WorkspaceCommands {
+@@ -172,18 +174,7 @@ export class WorkspaceCommands {
          request.stopActivity === true ? { stopActivity: true } : {},
        )
      } catch (error) {
@@ -1190,7 +1183,7 @@ index 2911aac4c8..7ff16950cb 100644
      }
      return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds] }
    }
-@@ -227,6 +219,41 @@ export class WorkspaceCommands {
+@@ -263,6 +254,41 @@ export class WorkspaceCommands {
      return { pinnedSessionIds: [...this.ctx.workspaceRegistry.pinnedSessionIds] }
    }
  
@@ -1232,9 +1225,9 @@ index 2911aac4c8..7ff16950cb 100644
    private requireWorkspace(workspaceId: WorkspaceId): Workspace {
      const workspace = this.ctx.workspaceRegistry.get(brandString<WorkspaceId>(workspaceId))
      if (workspace === undefined) throw workspaceNotFound(workspaceId)
-@@ -251,3 +278,18 @@ function workspaceNotFound(workspaceId: WorkspaceId): RemoteError<'workspace/not
- function errorMessage(error: unknown): string {
-   return error instanceof Error ? error.message : String(error)
+@@ -283,3 +309,18 @@ function workspaceNotFound(workspaceId: WorkspaceId): RemoteError<'workspace/not
+     { workspaceId },
+   )
  }
 +
 +function rethrowSessionErrors(error: unknown, sessionId: SessionId): never {
@@ -1252,10 +1245,10 @@ index 2911aac4c8..7ff16950cb 100644
 +  throw error
 +}
 diff --git a/packages/api/workspace-controller/src/index.ts b/packages/api/workspace-controller/src/index.ts
-index f275eb3d12..5aeb9fd886 100644
+index 3c45f9911d..f686decdee 100644
 --- a/packages/api/workspace-controller/src/index.ts
 +++ b/packages/api/workspace-controller/src/index.ts
-@@ -25,6 +25,8 @@ import type {
+@@ -27,6 +27,8 @@ import type {
    WorkspacePinSessionRequest,
    WorkspacePinValue,
    WorkspaceRenameRequest,
@@ -1264,7 +1257,7 @@ index f275eb3d12..5aeb9fd886 100644
    WorkspaceUnarchiveSessionRequest,
    WorkspaceUnpinSessionRequest,
    WorkspaceValue,
-@@ -191,6 +193,26 @@ export class WorkspaceController extends TypertRemoteService {
+@@ -207,6 +209,26 @@ export class WorkspaceController extends TypertRemoteService {
      return this.commands.unpinSession(request)
    }
  
@@ -1292,10 +1285,10 @@ index f275eb3d12..5aeb9fd886 100644
     * Stream a complete Workspace baseline followed by ordered increments. A
     * non-owner receives only the Workspaces and Sessions `allows()` admits.
 diff --git a/packages/api/workspace-controller/src/types.ts b/packages/api/workspace-controller/src/types.ts
-index cdf9adf073..a82b9a0754 100644
+index 5c02a42f59..386c97c679 100644
 --- a/packages/api/workspace-controller/src/types.ts
 +++ b/packages/api/workspace-controller/src/types.ts
-@@ -149,6 +149,22 @@ export interface WorkspacePinValue {
+@@ -172,6 +172,22 @@ export interface WorkspacePinValue {
    readonly pinnedSessionIds: readonly SessionId[]
  }
  
@@ -1319,10 +1312,10 @@ index cdf9adf073..a82b9a0754 100644
  export interface WorkspaceBaseline {
    readonly items: readonly WorkspaceView[]
 diff --git a/packages/api/workspace-controller/tests/model.client.spec.ts b/packages/api/workspace-controller/tests/model.client.spec.ts
-index 9660b2ead8..d816895144 100644
+index 7c586685bc..121f042e57 100644
 --- a/packages/api/workspace-controller/tests/model.client.spec.ts
 +++ b/packages/api/workspace-controller/tests/model.client.spec.ts
-@@ -16,6 +16,8 @@ import type {
+@@ -18,6 +18,8 @@ import type {
    WorkspacePinSessionRequest,
    WorkspacePinValue,
    WorkspaceRenameRequest,
@@ -1331,7 +1324,7 @@ index 9660b2ead8..d816895144 100644
    WorkspaceUnarchiveSessionRequest,
    WorkspaceUnpinSessionRequest,
    WorkspaceValue,
-@@ -102,6 +104,10 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
+@@ -108,6 +110,10 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
      _request: WorkspaceUnpinSessionRequest,
    ) => Promise<RemoteResult<WorkspacePinValue>> = () =>
      Promise.resolve(remoteOk({ pinnedSessionIds: [] }))
@@ -1342,7 +1335,7 @@ index 9660b2ead8..d816895144 100644
  
    create(request: WorkspaceCreateRequest): Promise<RemoteResult<WorkspaceCreateValue>> {
      this.record('create', request)
-@@ -148,6 +154,16 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
+@@ -161,6 +167,16 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
      return this.onUnpinSession(request)
    }
  
@@ -1359,7 +1352,7 @@ index 9660b2ead8..d816895144 100644
    follow(_signal?: AbortSignal): RemoteStreamHandle<WorkspaceFollowFrame, never> {
      return streamHandle<WorkspaceFollowFrame>((async function* () {})())
    }
-@@ -516,6 +532,24 @@ describe('ClientWorkspaceModel', () => {
+@@ -552,6 +568,24 @@ describe('ClientWorkspaceModel', () => {
      expect(model.getSnapshot().pinnedSessionIds).toEqual(['kept'])
    })
  
@@ -1385,10 +1378,10 @@ index 9660b2ead8..d816895144 100644
      const model = modelFor()
      baseline(model, [
 diff --git a/packages/api/workspace-controller/tests/remote/workspace.client.ts b/packages/api/workspace-controller/tests/remote/workspace.client.ts
-index b8951c0c39..c0c2a666ca 100644
+index bace753e36..2c1a103270 100644
 --- a/packages/api/workspace-controller/tests/remote/workspace.client.ts
 +++ b/packages/api/workspace-controller/tests/remote/workspace.client.ts
-@@ -22,6 +22,8 @@ import type {
+@@ -24,6 +24,8 @@ import type {
    WorkspacePinSessionRequest,
    WorkspacePinValue,
    WorkspaceRenameRequest,
@@ -1397,7 +1390,7 @@ index b8951c0c39..c0c2a666ca 100644
    WorkspaceUnarchiveSessionRequest,
    WorkspaceUnpinSessionRequest,
    WorkspaceValue,
-@@ -107,5 +109,7 @@ export const workspaceWorld: RemoteTable = {
+@@ -110,5 +112,7 @@ export const workspaceWorld: RemoteTable = {
      'workspace/unarchiveSession': (_request: WorkspaceUnarchiveSessionRequest): RemoteResult<WorkspaceArchiveValue> => ok({ archivedSessionIds: [] }),
      'workspace/pinSession': (request: WorkspacePinSessionRequest): RemoteResult<WorkspacePinValue> => ok({ pinnedSessionIds: [request.sessionId] }),
      'workspace/unpinSession': (_request: WorkspaceUnpinSessionRequest): RemoteResult<WorkspacePinValue> => ok({ pinnedSessionIds: [] }),
@@ -1406,7 +1399,7 @@ index b8951c0c39..c0c2a666ca 100644
    },
  }
 diff --git a/packages/api/workspace-controller/tests/transport.client.spec.ts b/packages/api/workspace-controller/tests/transport.client.spec.ts
-index ec1b347a48..ea62ac3b29 100644
+index 5e782caabe..4a0dda1610 100644
 --- a/packages/api/workspace-controller/tests/transport.client.spec.ts
 +++ b/packages/api/workspace-controller/tests/transport.client.spec.ts
 @@ -16,6 +16,7 @@ import {
@@ -1417,8 +1410,8 @@ index ec1b347a48..ea62ac3b29 100644
    type WorkspaceFollowSink,
  } from '../src/client/index.ts'
  import type { WorkspaceFollowFrame, WorkspaceId } from '../src/types.ts'
-@@ -374,6 +375,8 @@ describe('WorkspaceController', () => {
-     await expect(controller.unarchiveSession(sid('session'))).resolves.toBeUndefined()
+@@ -376,6 +377,8 @@ describe('WorkspaceController', () => {
+     expect(mock.log.requests('workspace/archiveAllSessions')).toEqual([{ workspaceId: 'one' }])
      await expect(controller.pinSession(sid('session'))).resolves.toBeUndefined()
      await expect(controller.unpinSession(sid('session'))).resolves.toBeUndefined()
 +    await expect(controller.trashSession(sid('session'))).resolves.toBeUndefined()
@@ -1426,7 +1419,7 @@ index ec1b347a48..ea62ac3b29 100644
      await expect(controller.delete(wid('one'))).resolves.toBeUndefined()
      // Each command crosses the wire as one positional request object.
      expect(mock.log.requests('workspace/create')).toEqual([{ path: '/work/created' }])
-@@ -381,10 +384,13 @@ describe('WorkspaceController', () => {
+@@ -383,10 +386,13 @@ describe('WorkspaceController', () => {
      expect(mock.log.requests('workspace/insertBefore')).toEqual([{ workspaceId: 'one' }])
      expect(mock.log.requests('workspace/insertSessionBefore')).toEqual([{ workspaceId: 'one', sessionId: 'session' }])
      await expect(controller.archiveSession(sid('session'), { stopActivity: true })).resolves.toBeUndefined()
@@ -1440,7 +1433,7 @@ index ec1b347a48..ea62ac3b29 100644
      expect(mock.log.requests('workspace/delete')).toEqual([{ workspaceId: 'one' }])
    })
  
-@@ -431,6 +437,16 @@ describe('WorkspaceController', () => {
+@@ -441,6 +447,16 @@ describe('WorkspaceController', () => {
      mock.remote.workspace.unpinSession.mockResolvedValueOnce(err(missingSession))
      await expect(controller.unpinSession(sid('session')))
        .rejects.toThrow('workspace session unpin failed: session/not-found: missing session')
@@ -1458,10 +1451,10 @@ index ec1b347a48..ea62ac3b29 100644
        'workspace/move-invalid', 'invalid move', { workspaceId: wid('missing'), sessionId: sid('session') },
      )))
 diff --git a/packages/api/workspace-controller/tests/workspace-controller.host.spec.ts b/packages/api/workspace-controller/tests/workspace-controller.host.spec.ts
-index 9716961e29..6dbb3e2de8 100644
+index c5be4b4646..7f514390e6 100644
 --- a/packages/api/workspace-controller/tests/workspace-controller.host.spec.ts
 +++ b/packages/api/workspace-controller/tests/workspace-controller.host.spec.ts
-@@ -205,6 +205,16 @@ describe('WorkspaceController commands', () => {
+@@ -210,6 +210,16 @@ describe('WorkspaceController commands', () => {
      vi.spyOn(ctx.workspaceRegistry, 'unpinSession').mockRejectedValueOnce(unpinFailure)
      await expect(controller.unpinSession({ sessionId: brandString<SessionId>('session') }))
        .rejects.toBe(unpinFailure)
@@ -1478,7 +1471,7 @@ index 9716961e29..6dbb3e2de8 100644
    })
  
    it('resolves queued Workspace identities when their operation starts', async () => {
-@@ -330,6 +340,39 @@ describe('WorkspaceController commands', () => {
+@@ -367,6 +377,41 @@ describe('WorkspaceController commands', () => {
      await expect(controller.unpinSession({ sessionId: session.id }))
        .resolves.toEqual({ pinnedSessionIds: [] })
    })
@@ -1486,7 +1479,8 @@ index 9716961e29..6dbb3e2de8 100644
 +  it('trashes and deletes Sessions with activity and not-found checks', async () => {
 +    const { controller, ctx, root } = await harness()
 +    const created = await controller.create({ path: stageDir(root, 'trash') })
-+    const session = ctx.sessions.create(brandString<SessionId>('trash-me'), {
++    const session = await createLiveSession(ctx, {
++      id: brandString<SessionId>('trash-me'),
 +      meta: { cwd: created.workspace.path },
 +    })
 +
@@ -1509,7 +1503,8 @@ index 9716961e29..6dbb3e2de8 100644
 +    stopListening()
 +    stopReporting()
 +
-+    const session2 = ctx.sessions.create(brandString<SessionId>('delete-me'), {
++    const session2 = await createLiveSession(ctx, {
++      id: brandString<SessionId>('delete-me'),
 +      meta: { cwd: created.workspace.path },
 +    })
 +    await expect(controller.deleteSession({ sessionId: session2.id }))
@@ -1588,10 +1583,10 @@ index b3751d7f0b..e8025a4a7d 100644
  
  .title {
 diff --git a/packages/client/ui-settings-session-log/src/client/UploadRow.tsx b/packages/client/ui-settings-session-log/src/client/UploadRow.tsx
-index 6d21ebd0de..317decc601 100644
+index ac72e4b60a..2ceb5b0345 100644
 --- a/packages/client/ui-settings-session-log/src/client/UploadRow.tsx
 +++ b/packages/client/ui-settings-session-log/src/client/UploadRow.tsx
-@@ -13,6 +13,7 @@ export interface UploadInjected {
+@@ -14,6 +14,7 @@ export interface UploadInjected {
      mutation: ObservableSnapshot<UploadMutation>
    }
    setEnabled(enabled: boolean): Promise<void>
@@ -1599,7 +1594,7 @@ index 6d21ebd0de..317decc601 100644
    dismiss(): void
  }
  
-@@ -23,17 +24,32 @@ type Face = InjectFace<UploadInjected> & PropsLocale<'settings.sessionLog'>
+@@ -24,18 +25,34 @@ type Face = InjectFace<UploadInjected> & PropsLocale<'settings.sessionLog'>
   * @param props - settings hooks, writer and localized copy.
   * @returns the bottom preference row.
   */
@@ -1607,10 +1602,12 @@ index 6d21ebd0de..317decc601 100644
 +export function UploadRow({ useUpload, useMutation, setEnabled, setAllModelsEnabled, t }: PropsRuntime<'settings.general.group.data.item'> & Face) {
    const upload = useUpload(value => value)
    const busy = useMutation(value => value.busy)
+   const onToggle = useCallback((enabled: boolean) => { void setEnabled(enabled) }, [setEnabled])
 -  return <div className={css.row}>
 -    <div>
 -      <div className={css.title}>{t('title')}</div>
 -      <div className={css.description}>{t('description')}</div>
++  const onToggleAllModels = useCallback((enabled: boolean) => { void setAllModelsEnabled(enabled) }, [setAllModelsEnabled])
 +  const isEnabled = upload.value?.enabled === true
 +  const isAllModelsEnabled = upload.value?.allModelsEnabled === true
 +  const isReadOnly = busy || upload.status !== 'ready' || !upload.writable
@@ -1623,11 +1620,11 @@ index 6d21ebd0de..317decc601 100644
 +      </div>
 +      <Switch checked={isEnabled} label={t('title')}
 +        disabled={isReadOnly}
-+        onChange={(enabled) => { void setEnabled(enabled) }} />
++        onChange={onToggle} />
      </div>
 -    <Switch checked={upload.value?.enabled === true} label={t('title')}
 -      disabled={busy || upload.status !== 'ready' || !upload.writable}
--      onChange={(enabled) => { void setEnabled(enabled) }} />
+-      onChange={onToggle} />
 +    {isEnabled && <div className={css.subRow}>
 +      <div>
 +        <div className={css.title}>{t('allModelsTitle')}</div>
@@ -1635,7 +1632,7 @@ index 6d21ebd0de..317decc601 100644
 +      </div>
 +      <Switch checked={isAllModelsEnabled} label={t('allModelsTitle')}
 +        disabled={isReadOnly}
-+        onChange={(enabled) => { void setAllModelsEnabled(enabled) }} />
++        onChange={onToggleAllModels} />
 +    </div>}
    </div>
  }
@@ -1891,7 +1888,7 @@ index 4ddc52d85e..2fe0f24954 100644
    expect(set).not.toHaveBeenCalled()
  })
 diff --git a/packages/client/ui-workspace/src/client/contract/slots.ts b/packages/client/ui-workspace/src/client/contract/slots.ts
-index b0b7218f70..218a3f5411 100644
+index 7cba1a7697..9941e1d901 100644
 --- a/packages/client/ui-workspace/src/client/contract/slots.ts
 +++ b/packages/client/ui-workspace/src/client/contract/slots.ts
 @@ -336,6 +336,8 @@ export type WorkspaceBrowserInjected = {
@@ -1903,15 +1900,15 @@ index b0b7218f70..218a3f5411 100644
  }
  
  /** The browser's declared viewing store handle, shared with the row actions that write view state. */
-@@ -358,6 +360,7 @@ export type RowToast =
-   | { kind: 'archived'; sessionId: SessionId; message?: string; tone?: 'success' | 'warning' }
-   | { kind: 'stoppedAndArchived'; sessionId: SessionId; message?: string; tone?: 'success' | 'warning' }
+@@ -364,6 +366,7 @@ export type RowToast =
+   /** Archiving a Workspace's Sessions failed for any other reason. */
+   | { kind: 'workspaceSessionsArchiveFailed' }
    | { kind: 'readingFailed' }
 +  | { kind: 'trashed'; sessionId?: SessionId }
    | { kind: 'sessionIdCopied' }
    | { kind: 'sessionIdCopyFailed' }
    | { kind: 'pinFailed' }
-@@ -450,6 +453,43 @@ export interface SessionArchiveConfirmInjected {
+@@ -456,6 +459,43 @@ export interface SessionArchiveConfirmInjected {
    stopAndArchiveSession: (sessionId: SessionId) => Promise<void>
  }
  
@@ -1955,7 +1952,7 @@ index b0b7218f70..218a3f5411 100644
  /** Fork action share. */
  export interface ForkSessionInjected {
    /** Fork a Session at its last completed turn; the child arrives through the Host list. */
-@@ -522,6 +562,13 @@ export type SessionArchiveConfirmProps =
+@@ -528,6 +568,13 @@ export type SessionArchiveConfirmProps =
    & Omit<SessionArchiveConfirmInjected, 'hooks'>
    & PropsHooks<SessionArchiveConfirmInjected['hooks']>
  
@@ -1970,18 +1967,9 @@ index b0b7218f70..218a3f5411 100644
  export type RowToastProps =
    PropsRuntime<'shell.overlay'>
 diff --git a/packages/client/ui-workspace/src/client/index.ts b/packages/client/ui-workspace/src/client/index.ts
-index 090b9bf13f..9cdd8d3206 100644
+index dabb0b872b..4ee7d0b1e7 100644
 --- a/packages/client/ui-workspace/src/client/index.ts
 +++ b/packages/client/ui-workspace/src/client/index.ts
-@@ -25,7 +25,7 @@ import type { WorkspaceNavigationConfig } from '../types.ts'
- import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
- import type { ISessions, SessionForkError } from '@deepseek-ai/dsh-api-session-controller/client'
- import type {
--  IWorkspaces, SessionActivity, WorkspaceArchiveError, WorkspaceId, WorkspaceSnapshot,
-+  IWorkspaces, SessionActivity, WorkspaceId, WorkspaceSnapshot,
- } from '@deepseek-ai/dsh-api-workspace-controller/client'
- import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
- import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 @@ -47,6 +47,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
  import {
    type ArchiveSessionInjected, type DirectoryFlowSlotName, type ForkSessionInjected, menuOpenStateFactory, type PinSessionInjected,
@@ -2007,7 +1995,7 @@ index 090b9bf13f..9cdd8d3206 100644
    WorkspaceBrowserProps,
    WorkspacePickerInjected, WorkspacePickerInput, WorkspacePickerProps,
  } from './contract/slots.ts'
-@@ -212,12 +216,26 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+@@ -220,12 +224,26 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
    // its bound hook.
    const renameRequest = derive(shortcutControls.state, state => state.renameTarget)
    const archiveRequest = createSnapshotStore<SessionArchiveConfirmRequest | null>(null)
@@ -2034,7 +2022,7 @@ index 090b9bf13f..9cdd8d3206 100644
    const renameSession: SessionRenameDialogInjected['renameSession'] = async (sessionId, title) => {
      const result = await sessions.using(
        sessionId,
-@@ -271,6 +289,17 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+@@ -279,6 +297,17 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
      },
      unarchiveSession,
    })
@@ -2052,7 +2040,7 @@ index 090b9bf13f..9cdd8d3206 100644
    installWorkspaceShortcuts(ctx, uiWorkspace, shortcutControls, archiveInjected().archiveSession,
      (reason) => { notify({ kind: 'shortcutForkFailed', reason }) }, markSession)
    const archiveConfirmInjected = (): SessionArchiveConfirmInjected => ({
-@@ -363,6 +392,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+@@ -402,6 +431,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
        await workspaces.insertBefore(workspaceId, beforeWorkspaceId)
      },
      unarchiveSession: async (sessionId) => { await uiWorkspace.unarchiveSession(sessionId) },
@@ -2060,7 +2048,7 @@ index 090b9bf13f..9cdd8d3206 100644
      createWorkspace: input => workspaces.create(input),
      requestSearch: shortcutControls.search,
      requestAddWorkspace: shortcutControls.add,
-@@ -403,6 +433,13 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+@@ -442,6 +472,13 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
      ...pinInjected(), ...archiveInjected(), ...renameInjected(), ...forkInjected(), ...sessionIdInjected(),
      markSession,
    })
@@ -2074,7 +2062,7 @@ index 090b9bf13f..9cdd8d3206 100644
    ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
      yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton)
      yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'pin', order: 200, locale: NS, inject: pinInjected }, PinSessionRowButton)
-@@ -416,6 +453,9 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+@@ -455,6 +492,9 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
      yield ctx.slots.register({
        name: 'shell.overlay', id: 'workspace.session-archive', locale: NS, inject: archiveConfirmInjected,
      }, SessionArchiveConfirmDialog)
@@ -2084,7 +2072,7 @@ index 090b9bf13f..9cdd8d3206 100644
      yield ctx.slots.register({
        name: 'shell.overlay', id: 'workspace.row-toast', inject: rowToastInjected,
        children: { 'workspace.toast': { kind: 'keyed', scope: 'root' } },
-@@ -447,7 +487,17 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+@@ -486,7 +526,17 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   * bundles do not share error-class identity.
   */
  function activeSessionRefusal(reason: unknown): readonly SessionActivity[] | undefined {
@@ -2106,11 +2094,11 @@ index 090b9bf13f..9cdd8d3206 100644
 +  return undefined
  }
 diff --git a/packages/client/ui-workspace/src/client/locales.ts b/packages/client/ui-workspace/src/client/locales.ts
-index 2316ef503b..e679f58ee5 100644
+index f47ef9770e..1fafb57e97 100644
 --- a/packages/client/ui-workspace/src/client/locales.ts
 +++ b/packages/client/ui-workspace/src/client/locales.ts
-@@ -70,6 +70,8 @@ export const zh = {
-   'menu.unarchiveSession': '取消归档',
+@@ -77,6 +77,8 @@ export const zh = {
+   'toast.workspaceSessionsArchiveFailed': '归档失败，请稍后重试',
    'menu.pinSession': '置顶会话',
    'menu.unpinSession': '取消置顶',
 +  'menu.renameSession': '重命名',
@@ -2118,7 +2106,7 @@ index 2316ef503b..e679f58ee5 100644
    'menu.sessionId': '复制 Session ID',
    'toast.sessionIdCopied': 'Session ID 已复制',
    'toast.sessionIdCopyFailed': '复制失败，请重试',
-@@ -93,6 +95,25 @@ export const zh = {
+@@ -100,6 +102,25 @@ export const zh = {
    'archive.confirm.listSeparator': '、',
    'archive.confirm.action': '停止并归档',
    'archive.confirm.pending': '正在停止并归档…',
@@ -2144,7 +2132,7 @@ index 2316ef503b..e679f58ee5 100644
    'toast.archivedUndo': '撤销',
    'toast.archivedOr': '或',
    'toast.archivedFilter': '筛选已归档会话',
-@@ -109,6 +130,7 @@ export const zh = {
+@@ -116,6 +137,7 @@ export const zh = {
    'actions.unarchive': '取消归档',
    'actions.pin': '置顶会话',
    'actions.unpin': '取消置顶',
@@ -2152,8 +2140,8 @@ index 2316ef503b..e679f58ee5 100644
    'actions.newSession': '新会话',
    'actions.newSession.aria': '在“{name}”中新建会话',
    'status.running': '进行中',
-@@ -207,6 +229,8 @@ export const en = {
-   'menu.unarchiveSession': 'Unarchive session',
+@@ -221,6 +243,8 @@ export const en = {
+   'toast.workspaceSessionsArchiveFailed': 'Archive failed. Try again later.',
    'menu.pinSession': 'Pin session',
    'menu.unpinSession': 'Unpin session',
 +  'menu.renameSession': 'Rename',
@@ -2161,7 +2149,7 @@ index 2316ef503b..e679f58ee5 100644
    'menu.sessionId': 'Copy Session ID',
    'toast.sessionIdCopied': 'Session ID copied',
    'toast.sessionIdCopyFailed': 'Copy failed. Try again.',
-@@ -230,6 +254,25 @@ export const en = {
+@@ -244,6 +268,25 @@ export const en = {
    'archive.confirm.listSeparator': ', ',
    'archive.confirm.action': 'Stop and archive',
    'archive.confirm.pending': 'Stopping and archiving…',
@@ -2187,7 +2175,7 @@ index 2316ef503b..e679f58ee5 100644
    'toast.archivedUndo': 'undo',
    'toast.archivedOr': ' or ',
    'toast.archivedFilter': 'filter archived sessions',
-@@ -246,6 +289,7 @@ export const en = {
+@@ -260,6 +303,7 @@ export const en = {
    'actions.unarchive': 'Unarchive',
    'actions.pin': 'Pin',
    'actions.unpin': 'Unpin',
@@ -2195,7 +2183,7 @@ index 2316ef503b..e679f58ee5 100644
    'actions.newSession': 'New session',
    'actions.newSession.aria': 'New session in {name}',
    'status.running': 'Running',
-@@ -407,6 +451,28 @@ export const ja = {
+@@ -428,6 +472,28 @@ export const ja = {
    'time.months': '{n}か月',
    'time.years': '{n}年',
    'time.ago': '{t}前',
@@ -2224,7 +2212,7 @@ index 2316ef503b..e679f58ee5 100644
  } satisfies Record<keyof typeof en, string>
  
  /** Spanish dictionary, checked against the English keys. */
-@@ -541,6 +607,28 @@ export const es = {
+@@ -569,6 +635,28 @@ export const es = {
    'time.months': '{n}mo',
    'time.years': '{n}y',
    'time.ago': 'Hace {t}',
@@ -2253,7 +2241,7 @@ index 2316ef503b..e679f58ee5 100644
  } satisfies Record<keyof typeof en, string>
  
  /** French dictionary, checked against the English keys. */
-@@ -675,6 +763,28 @@ export const fr = {
+@@ -710,6 +798,28 @@ export const fr = {
    'time.months': '{n}mo',
    'time.years': '{n}y',
    'time.ago': 'Il y a {t}',
@@ -2282,7 +2270,7 @@ index 2316ef503b..e679f58ee5 100644
  } satisfies Record<keyof typeof en, string>
  
  /** German dictionary, checked against the English keys. */
-@@ -809,6 +919,28 @@ export const de = {
+@@ -851,6 +961,28 @@ export const de = {
    'time.months': '{n}mo',
    'time.years': '{n}y',
    'time.ago': 'Vor {t}',
@@ -2311,7 +2299,7 @@ index 2316ef503b..e679f58ee5 100644
  } satisfies Record<keyof typeof en, string>
  
  /** Russian dictionary, checked against the English keys. */
-@@ -943,6 +1075,28 @@ export const ru = {
+@@ -992,6 +1124,28 @@ export const ru = {
    'time.months': '{n}mo',
    'time.years': '{n}y',
    'time.ago': '{t} назад',
@@ -2340,7 +2328,7 @@ index 2316ef503b..e679f58ee5 100644
  } satisfies Record<keyof typeof en, string>
  
  /** Portuguese dictionary, checked against the English keys. */
-@@ -1077,4 +1231,26 @@ export const pt = {
+@@ -1133,4 +1287,26 @@ export const pt = {
    'time.months': '{n} mês',
    'time.years': '{n}s',
    'time.ago': '{t} atrás',
@@ -2368,7 +2356,7 @@ index 2316ef503b..e679f58ee5 100644
 +  'actions.trash': 'Mover para a lixeira',
  } satisfies Record<keyof typeof en, string>
 diff --git a/packages/client/ui-workspace/src/client/navigation.ts b/packages/client/ui-workspace/src/client/navigation.ts
-index 07b558e76c..ea41524bf0 100644
+index 4a7051e1ce..073b0b8de2 100644
 --- a/packages/client/ui-workspace/src/client/navigation.ts
 +++ b/packages/client/ui-workspace/src/client/navigation.ts
 @@ -91,6 +91,12 @@ export interface UiWorkspace {
@@ -2384,7 +2372,7 @@ index 07b558e76c..ea41524bf0 100644
    /**
     * Archive a Session and clear it when it is the current selection.
     * @param sessionId - Session to archive.
-@@ -408,6 +414,17 @@ class UiWorkspaceService extends Service implements UiWorkspace {
+@@ -415,6 +421,17 @@ class UiWorkspaceService extends Service implements UiWorkspace {
      throw new Error(message)
    }
  
@@ -2403,7 +2391,7 @@ index 07b558e76c..ea41524bf0 100644
      await this.workspaces.archiveSession(sessionId, options)
      if (this.mainReference?.sessionId === sessionId) this.clearMain()
 diff --git a/packages/client/ui-workspace/src/client/rows/Rows.tsx b/packages/client/ui-workspace/src/client/rows/Rows.tsx
-index 00d8862dd5..48f6e89fdb 100644
+index a040d1b547..7e8953eabf 100644
 --- a/packages/client/ui-workspace/src/client/rows/Rows.tsx
 +++ b/packages/client/ui-workspace/src/client/rows/Rows.tsx
 @@ -36,6 +36,14 @@ const DRAG_PREVIEW_PROPERTIES = [
@@ -2436,10 +2424,10 @@ index 00d8862dd5..48f6e89fdb 100644
    onRenameRequest: (id: SessionNode['id'], currentTitle: string) => void
 +  /** Move a session to trash. */
 +  onTrash?: ((id: SessionNode['id']) => void) | undefined
-   /** Scroll this row into view after search navigation, then acknowledge it. */
-   onReveal?: (() => void) | undefined
+   /** Scroll this row into view after search navigation, then acknowledge it; the row passes itself back. */
+   onReveal?: ((node: SessionNode) => void) | undefined
    /** Present on reorderable-list rows so every row can remain a drop target. */
-@@ -584,16 +594,27 @@ export function SessionNodeItem({
+@@ -596,16 +606,27 @@ export function SessionNodeItem({
          drag?.marker === 'before' && css.dropBefore, drag?.marker === 'after' && css.dropAfter,
        )}
        role="treeitem"
@@ -2473,10 +2461,10 @@ index 00d8862dd5..48f6e89fdb 100644
        onPointerEnter={marquee.onPointerEnter}
        onPointerLeave={marquee.onPointerLeave}
 diff --git a/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx b/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
-index 84d9280a77..8290d08d5d 100644
+index c71974933a..ee7e31046f 100644
 --- a/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
 +++ b/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
-@@ -254,7 +254,8 @@ type SessionTreeProps = Pick<
+@@ -258,7 +258,8 @@ type SessionTreeProps = Pick<
    WorkspaceBrowserProps,
    'useSessionStatus' | 'startSession' | 'open' | 'renderFactorySlot' | 'useContextMenuOpener' | 'useContextMenu'
    | 'insertWorkspaceBefore' | 't' | 'usePanelInfo'
@@ -2486,7 +2474,7 @@ index 84d9280a77..8290d08d5d 100644
  > & PropsRenderSlots<
    | 'sidebar.workspaces.session.row.action'
    | 'sidebar.session.row.trailing'
-@@ -316,6 +317,7 @@ function SessionTree({
+@@ -354,6 +355,7 @@ function SessionTree({
    rowState, onLeaveArchivedOnly,
    workspaceReady, animationResetKey, usePanelInfo, useSessionAccess, useWorkspaceAccess,
    onSessionRenameRequest,
@@ -2494,7 +2482,7 @@ index 84d9280a77..8290d08d5d 100644
    renderSlot, renderFactorySlot, useContextMenuOpener, useContextMenu,
    insertWorkspaceBefore,
    nestWorkspaces, groupExpansion, setGroupExpanded,
-@@ -613,6 +615,7 @@ function SessionTree({
+@@ -642,6 +644,7 @@ function SessionTree({
                now={now}
                onOpen={open}
                onRenameRequest={onSessionRenameRequest}
@@ -2502,7 +2490,7 @@ index 84d9280a77..8290d08d5d 100644
                renderSlot={renderSlot}
                renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
                useContextMenuOpener={useContextMenuOpener}
-@@ -677,6 +680,7 @@ function SessionTree({
+@@ -704,6 +707,7 @@ function SessionTree({
  /** The flat "In one list" body: every session is one draggable top-level row. */
  function FlatList({
    list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, useSessionAccess, open, onSessionRenameRequest,
@@ -2510,7 +2498,7 @@ index 84d9280a77..8290d08d5d 100644
    usePanelInfo, setSessionOrder, workspaceReady, animationResetKey,
    revealSessionId, onSessionRevealed, renderSlot, renderFactorySlot, useContextMenuOpener, useContextMenu, home, t,
  }: Pick<
-@@ -685,6 +689,7 @@ function FlatList({
+@@ -712,6 +716,7 @@ function FlatList({
    | 'useSessionAccess'
    | 'open'
    | 'onSessionRenameRequest'
@@ -2518,7 +2506,7 @@ index 84d9280a77..8290d08d5d 100644
    | 'renderSlot'
    | 'renderFactorySlot' | 'useContextMenuOpener' | 'useContextMenu'
    | 'usePanelInfo'
-@@ -746,6 +751,7 @@ function FlatList({
+@@ -774,6 +779,7 @@ function FlatList({
                now={now}
                onOpen={open}
                onRenameRequest={onSessionRenameRequest}
@@ -2526,7 +2514,7 @@ index 84d9280a77..8290d08d5d 100644
                renderSlot={renderSlot}
                renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
                useContextMenuOpener={useContextMenuOpener}
-@@ -912,6 +918,7 @@ export function WorkspaceBrowser({
+@@ -938,6 +944,7 @@ export function WorkspaceBrowser({
    useSessionStatus,
    useSessionAccess,
    useWorkspaceAccess,
@@ -2534,7 +2522,7 @@ index 84d9280a77..8290d08d5d 100644
    useWorkspaces,
    useStore,
    actions,
-@@ -923,6 +930,7 @@ export function WorkspaceBrowser({
+@@ -949,6 +956,7 @@ export function WorkspaceBrowser({
    deleteWorkspace,
    insertWorkspaceBefore,
    unarchiveSession,
@@ -2542,7 +2530,7 @@ index 84d9280a77..8290d08d5d 100644
    createWorkspace,
    searchSessions,
    searchResultLimit,
-@@ -1394,6 +1402,7 @@ export function WorkspaceBrowser({
+@@ -1429,6 +1437,7 @@ export function WorkspaceBrowser({
                  useSessionStatus={useSessionStatus}
                  open={guardedOpen}
                  onSessionRenameRequest={requestSessionRename}
@@ -2550,7 +2538,7 @@ index 84d9280a77..8290d08d5d 100644
                  renderSlot={renderSlot}
                  renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
                  useContextMenuOpener={useContextMenuOpener}
-@@ -1408,11 +1417,13 @@ export function WorkspaceBrowser({
+@@ -1443,11 +1452,13 @@ export function WorkspaceBrowser({
                <SessionTree
                  useSessionAccess={useSessionAccess}
                  useWorkspaceAccess={useWorkspaceAccess}
@@ -2565,12 +2553,12 @@ index 84d9280a77..8290d08d5d 100644
                  renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
                  useContextMenuOpener={useContextMenuOpener}
 diff --git a/packages/client/ui-workspace/src/client/session-actions/ArchiveSession.tsx b/packages/client/ui-workspace/src/client/session-actions/ArchiveSession.tsx
-index d75d146bd1..1be887a19a 100644
+index d0305755e9..18ebddc949 100644
 --- a/packages/client/ui-workspace/src/client/session-actions/ArchiveSession.tsx
 +++ b/packages/client/ui-workspace/src/client/session-actions/ArchiveSession.tsx
 @@ -1,6 +1,5 @@
  /** Archive hover button and confirmation for stopping the Session’s running work. */
- import { useState } from 'react'
+ import { useCallback, useState } from 'react'
 -import type { SessionActivity } from '@deepseek-ai/dsh-api-workspace-controller/client'
  // Type-only: the family keys each provider merges; a key this program did not compile takes the generic line.
  import type {} from '@deepseek-ai/dsh-agent/types'
@@ -2620,7 +2608,7 @@ index d75d146bd1..1be887a19a 100644
 +
 diff --git a/packages/client/ui-workspace/src/client/session-actions/TrashSession.tsx b/packages/client/ui-workspace/src/client/session-actions/TrashSession.tsx
 new file mode 100644
-index 0000000000..1ec9d485ae
+index 0000000000..713bee3bcd
 --- /dev/null
 +++ b/packages/client/ui-workspace/src/client/session-actions/TrashSession.tsx
 @@ -0,0 +1,121 @@
@@ -2636,7 +2624,7 @@ index 0000000000..1ec9d485ae
 +import type {} from '@deepseek-ai/dsh-subagent/client'
 +import {
 +  Button, IconTrashOutlineRegular, MenuItemButton, Modal,
-+} from '@deepseek-ai/dsh-client-ui-primitives'
++} from '@deepseek-ai/dsh-client-ui-primitives/client'
 +import { ActivityList } from './activity-line.ts'
 +import type {
 +  SessionMenuItemProps, SessionTrashConfirmInjected, SessionTrashConfirmProps, SessionTrashConfirmRequest,
@@ -2829,10 +2817,10 @@ index 5fe67dd8c8..70d4c49ba3 100644
    const addReason = () => ctx.slots.entries('sidebar.workspaces.directoryFlow').length === 0
      ? t('shortcut.noPicker')
 diff --git a/packages/client/ui-workspace/src/client/toast/register.ts b/packages/client/ui-workspace/src/client/toast/register.ts
-index 29db61c52f..b093deb580 100644
+index 962b25d5e9..0f4a1a6e20 100644
 --- a/packages/client/ui-workspace/src/client/toast/register.ts
 +++ b/packages/client/ui-workspace/src/client/toast/register.ts
-@@ -52,6 +52,12 @@ export function registerToasts(
+@@ -76,6 +76,12 @@ export function registerToasts(
          display: (_notice, t) => ({ text: t('toast.unpinFailed'), tone: 'warning' }),
        }),
      }, ToastEntry<PropsRuntime<'workspace.toast', 'unpinFailed'>>)
@@ -2846,7 +2834,7 @@ index 29db61c52f..b093deb580 100644
        name: 'workspace.toast', key: 'archivedNotOpenable', locale: 'workspace',
        inject: (): ToastDisplayInjected<'archivedNotOpenable'> => ({
 diff --git a/packages/client/ui-workspace/tests/apply.client.spec.ts b/packages/client/ui-workspace/tests/apply.client.spec.ts
-index 94cc8d4e9f..7a1d24ac3b 100644
+index 24ef9375cb..45eb0b9ecb 100644
 --- a/packages/client/ui-workspace/tests/apply.client.spec.ts
 +++ b/packages/client/ui-workspace/tests/apply.client.spec.ts
 @@ -22,6 +22,7 @@ import {
@@ -2857,7 +2845,7 @@ index 94cc8d4e9f..7a1d24ac3b 100644
  import { PinSessionRowButton } from '../src/client/session-actions/PinSession.tsx'
  import { SessionRenameDialog } from '../src/client/session-actions/RenameSession.tsx'
  import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
-@@ -306,9 +307,9 @@ describe('ui-workspace apply', () => {
+@@ -307,9 +308,9 @@ describe('ui-workspace apply', () => {
      await Promise.resolve()
      expect(after.slots.entries('conversation.hero.workspace')[0]!.component).toBe(WorkspacePicker)
      // The row actions follow the browser's own declaration, whenever it lands.
@@ -2869,7 +2857,7 @@ index 94cc8d4e9f..7a1d24ac3b 100644
    })
  
    it('declares the two Session row lists and registers the shipped actions and overlay surfaces into them', async () => {
-@@ -326,7 +327,11 @@ describe('ui-workspace apply', () => {
+@@ -327,7 +328,11 @@ describe('ui-workspace apply', () => {
  
      const rows = (key: RowListName) => b.slots.entries(key)
        .map(registration => [registration.options.id, registration.options.order, registration.component, registration.locale])
@@ -2882,7 +2870,7 @@ index 94cc8d4e9f..7a1d24ac3b 100644
      expect(rows(ROW_ACTION)).toEqual([
        ['archive', 100, ArchiveSessionRowButton, 'workspace'],
        ['pin', 200, PinSessionRowButton, 'workspace'],
-@@ -334,6 +339,7 @@ describe('ui-workspace apply', () => {
+@@ -335,6 +340,7 @@ describe('ui-workspace apply', () => {
      expect(rows('shell.overlay')).toEqual([
        ['workspace.session-rename', undefined, SessionRenameDialog, 'workspace'],
        ['workspace.session-archive', undefined, SessionArchiveConfirmDialog, 'workspace'],
@@ -2890,16 +2878,16 @@ index 94cc8d4e9f..7a1d24ac3b 100644
        ['workspace.row-toast', undefined, RowActionToast, undefined],
      ])
      // Only archive notice entries share the browser's viewing store.
-@@ -344,7 +350,7 @@ describe('ui-workspace apply', () => {
+@@ -345,7 +351,7 @@ describe('ui-workspace apply', () => {
      expect(rowToastEntry.store).toBeUndefined()
      expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
        'readingFailed',
 -      'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
 +      'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'trashed', 'archivedNotOpenable',
        'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
+       'workspaceSessionsArchived', 'workspaceSessionsActive', 'workspaceSessionsArchiveFailed',
      ])
-     for (const registration of b.slots.entries('workspace.toast')) {
-@@ -965,9 +971,9 @@ describe('ui-workspace apply', () => {
+@@ -967,9 +973,9 @@ describe('ui-workspace apply', () => {
      declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace', 'conversation.empty.workspace', 'shell.overlay')
      const fiber = b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
      await fiber.await()
@@ -2960,7 +2948,7 @@ index 8bcee9b77f..c0c4cdc7bd 100644
      fireEvent.click(exportRow)
      expect(selected).toHaveBeenCalledWith('export', SID, 'Persisted title')
 diff --git a/packages/client/ui-workspace/tests/rows.client.spec.tsx b/packages/client/ui-workspace/tests/rows.client.spec.tsx
-index d2eef25c60..5df7ef51fb 100644
+index 58967fbc2c..85a52c54d3 100644
 --- a/packages/client/ui-workspace/tests/rows.client.spec.tsx
 +++ b/packages/client/ui-workspace/tests/rows.client.spec.tsx
 @@ -949,6 +949,61 @@ describe('workspace browser rows', () => {
@@ -3026,7 +3014,7 @@ index d2eef25c60..5df7ef51fb 100644
      const onOpen = vi.fn()
      const onQuick = vi.fn()
 diff --git a/packages/client/ui-workspace/tests/session-actions.client.spec.tsx b/packages/client/ui-workspace/tests/session-actions.client.spec.tsx
-index 126b4b5ced..9debdfebae 100644
+index ab84ab7942..e9fcacb4bf 100644
 --- a/packages/client/ui-workspace/tests/session-actions.client.spec.tsx
 +++ b/packages/client/ui-workspace/tests/session-actions.client.spec.tsx
 @@ -24,12 +24,13 @@ import type { ArchiveToastEntryProps } from '../src/client/contract/toast.ts'
@@ -3062,7 +3050,7 @@ index 126b4b5ced..9debdfebae 100644
  /** Standard and locale seats of a `shell.overlay` entry (no owner share). */
  const overlay: OverlayProps = { t, ...standard }
  
-@@ -709,4 +716,116 @@ describe('RowActionToast', () => {
+@@ -744,4 +751,116 @@ describe('RowActionToast', () => {
        vi.useRealTimers()
      }
    })
@@ -3192,7 +3180,7 @@ index 85366a4432..af9c58f0f2 100644
      useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
      renderSlot: renderDirectoryFlowOnly,
 diff --git a/packages/client/ui-workspace/tests/workspaces-service.client.spec.ts b/packages/client/ui-workspace/tests/workspaces-service.client.spec.ts
-index 827d95fd5d..84bbaf29b1 100644
+index c39ebfc4e4..23361e2da0 100644
 --- a/packages/client/ui-workspace/tests/workspaces-service.client.spec.ts
 +++ b/packages/client/ui-workspace/tests/workspaces-service.client.spec.ts
 @@ -164,7 +164,8 @@ class FakeSessions implements ISessions {
@@ -3213,7 +3201,7 @@ index 827d95fd5d..84bbaf29b1 100644
    onArchive: IWorkspaces['archiveSession'] = async (sessionId) => {
      this.list.update(state => ({
        ...state,
-@@ -236,6 +238,14 @@ class FakeWorkspaces implements IWorkspaces {
+@@ -237,6 +239,14 @@ class FakeWorkspaces implements IWorkspaces {
        pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
      }))
    }
@@ -3228,7 +3216,7 @@ index 827d95fd5d..84bbaf29b1 100644
  }
  
  const listing: DirectoryListing = {
-@@ -1742,6 +1752,19 @@ describe('UiWorkspaceService', () => {
+@@ -1743,6 +1753,19 @@ describe('UiWorkspaceService', () => {
      expect(b.selectPanel).toHaveBeenCalledTimes(2)
    })
  
@@ -3342,11 +3330,11 @@ index 33612e8a47..88cb8e5dc2 100644
      const { el, page } = mount()
      page.setTotal(2)
 diff --git a/packages/experimental/liveshare/src/endpoint-classification.ts b/packages/experimental/liveshare/src/endpoint-classification.ts
-index fb0a075544..665ac524ea 100644
+index e4fef15de0..777e6764d7 100644
 --- a/packages/experimental/liveshare/src/endpoint-classification.ts
 +++ b/packages/experimental/liveshare/src/endpoint-classification.ts
-@@ -149,11 +149,13 @@ export const VIEWER_ENDPOINT_CLASSES = {
-   'workspace/archiveSession': 'owner-only', // owner archives a Session
+@@ -150,11 +150,13 @@ export const VIEWER_ENDPOINT_CLASSES = {
+   'workspace/archiveAllSessions': 'owner-only', // owner archives a Workspace's Sessions
    'workspace/create': 'owner-only', // owner creates a Workspace
    'workspace/delete': 'owner-only', // owner deletes a Workspace
 +  'workspace/deleteSession': 'owner-only', // owner deletes a Session
@@ -3360,49 +3348,49 @@ index fb0a075544..665ac524ea 100644
    'workspace/unpinSession': 'owner-only', // owner unpins a Session
    'workspaceFiles/changes': 'owner-only', // owner Workspace file access
 diff --git a/packages/session/session-log-deepseek/README.i18n.yaml b/packages/session/session-log-deepseek/README.i18n.yaml
-index 6a1692844d..efa645c7a7 100644
+index 4160717d3a..91177eb828 100644
 --- a/packages/session/session-log-deepseek/README.i18n.yaml
 +++ b/packages/session/session-log-deepseek/README.i18n.yaml
 @@ -15,8 +15,8 @@
    en: 56e52c8092ac5e04
    zh: 1365221a3cdca854
  /deepseek-ai-dsh-session-log-deepseek/configuration:
--  en: 01e38210905d95bf
--  zh: d489461bbb618b5d
-+  en: 4e762faf8a0ac59d
-+  zh: fbe6d2938475362a
+-  en: 1d32cfcbe65438fc
+-  zh: 486c4f35964227cc
++  en: 447fb72bccf3ef43
++  zh: 70cd4267626df7b5
  /deepseek-ai-dsh-session-log-deepseek/request-field:
-   en: f11095717a9aec6f
-   zh: fb872499eea955be
+   en: cec1d3c664d2a03d
+   zh: 316d950c1d32ac49
 diff --git a/packages/session/session-log-deepseek/README.md b/packages/session/session-log-deepseek/README.md
-index 7109b327cf..beb96bdf16 100644
+index cce607c78e..9f4d50f919 100644
 --- a/packages/session/session-log-deepseek/README.md
 +++ b/packages/session/session-log-deepseek/README.md
 @@ -30,6 +30,7 @@ Incremental canonical session-log upload for official DeepSeek LLM API requests.
  | Key | Default | Meaning |
  |---|---:|---|
- | `enabled` | `true` | Send the `dsh_session_log` contribution. Changes apply to the next request; `false` stops Session-log upload. |
+ | `enabled` | `true` | Send `dsh_session_log` to eligible model endpoints. Changes apply to the next request; `false` stops Session-log upload. |
 +| `allModelsEnabled` | `false` | Session-log upload preference when using any model. |
  | `maxBytes` | 8 MiB | Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries. |
  
  Shipped profiles mount the plugin, so the default configuration registers the request field and appends the acceptance watermark; `enabled: false` stops the contribution. The Web switch can override bundle defaults through the active profile; home patches and command-line overlays retain precedence and reject conflicting form writes.
 diff --git a/packages/session/session-log-deepseek/README.zh.md b/packages/session/session-log-deepseek/README.zh.md
-index 00b8797918..4a69a5f6c3 100644
+index bd887495a3..6d67d03fb9 100644
 --- a/packages/session/session-log-deepseek/README.zh.md
 +++ b/packages/session/session-log-deepseek/README.zh.md
 @@ -30,6 +30,7 @@ kind: "package-reference"
  | 配置键 | 默认值 | 含义 |
  |---|---:|---|
- | `enabled` | `true` | 发送 `dsh_session_log` 贡献。修改从下一次请求生效；设为 `false` 可停止会话日志上传。 |
+ | `enabled` | `true` | 向符合条件的模型端点发送 `dsh_session_log`。修改从下一次请求生效；设为 `false` 可停止会话日志上传。 |
 +| `allModelsEnabled` | `false` | 在使用任何模型时上传会话日志偏好。 |
  | `maxBytes` | 8 MiB | 单次请求携带的 `dsh_session_log` 字段序列化后的最大 UTF-8 字节数。 |
  
  随附 profile 会挂载该插件，因此默认配置会注册请求字段并追加接受水位；`enabled: false` 会停止贡献。Web 开关可通过当前 profile 覆盖组合包默认值；home patch 和命令行 overlay 保持更高优先级，会拒绝与其冲突的表单写入。
 diff --git a/packages/session/session-log-deepseek/src/index.ts b/packages/session/session-log-deepseek/src/index.ts
-index e7c134c53e..24e18b846a 100644
+index 3dfdd22af5..fc079d344b 100644
 --- a/packages/session/session-log-deepseek/src/index.ts
 +++ b/packages/session/session-log-deepseek/src/index.ts
-@@ -49,6 +49,8 @@ export const inject = ['deepseekLlmApiExtensions', 'sessions']
+@@ -52,6 +52,8 @@ export const inject = ['deepseekLlmApiExtensions', 'sessions']
  export interface Config {
    /** Contribute `dsh_session_log` to official DeepSeek requests. Defaults to `true`. */
    enabled: Volatile<boolean>
@@ -3411,7 +3399,7 @@ index e7c134c53e..24e18b846a 100644
    /**
     * Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries.
     * A request uploads the longest pending event prefix that fits; later requests continue
-@@ -60,6 +62,7 @@ export interface Config {
+@@ -63,6 +65,7 @@ export interface Config {
  /** Validated Session-log request contribution configuration. */
  export const Config = z.object({
    enabled: z.boolean().default(true).volatile(),
@@ -3434,11 +3422,11 @@ index a6b7a5cbc1..cfc3f53534 100644
        vi.unstubAllEnvs()
        vi.resetModules()
 diff --git a/packages/test-support/client-runtime/src/workspaces.ts b/packages/test-support/client-runtime/src/workspaces.ts
-index 67f182cf68..bc773d9b0a 100644
+index e53682dece..190131109e 100644
 --- a/packages/test-support/client-runtime/src/workspaces.ts
 +++ b/packages/test-support/client-runtime/src/workspaces.ts
-@@ -171,6 +171,44 @@ export class TestWorkspaces implements IWorkspaces {
-     })
+@@ -193,6 +193,44 @@ export class TestWorkspaces implements IWorkspaces {
+     return added
    }
  
 +  /**
@@ -3529,7 +3517,7 @@ index 7bf2ea5727..ac4feaad1b 100644
      try {
        return (await stat(this.record.path)).isDirectory() ? 'ok' : 'missing-dir'
 diff --git a/packages/workspace/workspace/src/index.ts b/packages/workspace/workspace/src/index.ts
-index 5bf51e3e0b..58bfeb2951 100644
+index cfd67d66f5..59c8a8250d 100644
 --- a/packages/workspace/workspace/src/index.ts
 +++ b/packages/workspace/workspace/src/index.ts
 @@ -8,6 +8,7 @@
@@ -3538,9 +3526,9 @@ index 5bf51e3e0b..58bfeb2951 100644
  import { mkdir, stat } from 'node:fs/promises'
 +import { dirname } from 'node:path'
  import { Context, Service } from '@deepseek-ai/cordis'
- import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
- import type {} from '@deepseek-ai/dsh-session-persistence'
-@@ -17,16 +18,18 @@ import type { WorkspaceEntityHost } from './entity.ts'
+ import z from '@deepseek-ai/schemastery'
+ import pLimit, { type LimitFunction } from 'p-limit'
+@@ -19,16 +20,18 @@ import type { WorkspaceEntityHost } from './entity.ts'
  
  export { WorkspaceMoveInvalidError } from './entity.ts'
  import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath, realpathNormalize } from './paths.ts'
@@ -3561,7 +3549,7 @@ index 5bf51e3e0b..58bfeb2951 100644
  
  /** Identifies one workspace record (see `src/types.ts` for the brand rationale). */
  export type WorkspaceId = WorkspaceIdBrand
-@@ -41,7 +44,7 @@ export function WorkspaceId(id: string): WorkspaceId {
+@@ -43,7 +46,7 @@ export function WorkspaceId(id: string): WorkspaceId {
  }
  
  /**
@@ -3570,7 +3558,7 @@ index 5bf51e3e0b..58bfeb2951 100644
   * session persistence — a definite miss only; storage faults propagate as
   * themselves.
   */
-@@ -50,7 +53,7 @@ export class WorkspaceUnknownSessionError extends Error {
+@@ -52,7 +55,7 @@ export class WorkspaceUnknownSessionError extends Error {
     * @param sessionId - The unknown session id.
     * @param verb - The registry operation that named the session.
     */
@@ -3579,7 +3567,7 @@ index 5bf51e3e0b..58bfeb2951 100644
      super(`cannot ${verb} session '${sessionId}': live sessions and session persistence hold no such session`)
      this.name = 'WorkspaceUnknownSessionError'
    }
-@@ -100,6 +103,13 @@ export interface SessionActivityRequest {
+@@ -126,6 +129,13 @@ export interface SessionActivityRequest {
    readonly sessionId: SessionId
  }
  
@@ -3593,7 +3581,7 @@ index 5bf51e3e0b..58bfeb2951 100644
  /** Caller choices for {@link WorkspaceRegistry.archiveSession}. */
  export interface ArchiveSessionOptions {
    /**
-@@ -162,6 +172,13 @@ declare module '@deepseek-ai/cordis' {
+@@ -188,6 +198,13 @@ declare module '@deepseek-ai/cordis' {
       * @mode parallel
       */
      'workspace/session-unarchiving'(request: SessionActivityRequest): Promise<void> | void
@@ -3607,15 +3595,15 @@ index 5bf51e3e0b..58bfeb2951 100644
    }
  }
  
-@@ -214,6 +231,7 @@ export class WorkspaceRegistry extends Service {
+@@ -287,6 +304,7 @@ export class WorkspaceRegistry extends Service {
        this.missingSessionPaths.delete(id)
        this.invalidSessionPaths.delete(id)
      },
 +    trashSession: (id, options) => this.trashSession(id, options),
    }
  
-   constructor(ctx: Context) {
-@@ -496,6 +514,165 @@ export class WorkspaceRegistry extends Service {
+   /**
+@@ -610,6 +628,165 @@ export class WorkspaceRegistry extends Service {
      })
    }
  
@@ -3957,7 +3945,7 @@ index aa47a38627..dfdbdaa032 100644
     * Live directory check, uncached: whether {@link path} currently exists and
     * is a directory. A missing directory never mutates the record — the
 diff --git a/packages/workspace/workspace/tests/workspace.spec.ts b/packages/workspace/workspace/tests/workspace.spec.ts
-index 427e53337d..3b48951e7a 100644
+index bef6ed1ea3..3cd110560c 100644
 --- a/packages/workspace/workspace/tests/workspace.spec.ts
 +++ b/packages/workspace/workspace/tests/workspace.spec.ts
 @@ -1,7 +1,7 @@
@@ -3968,8 +3956,8 @@ index 427e53337d..3b48951e7a 100644
 +import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
  import { tmpdir } from 'node:os'
  import { basename, join, relative } from 'node:path'
- import { Context } from '@deepseek-ai/cordis'
-@@ -1400,6 +1400,134 @@ describe('registry-global session unpin', () => {
+ import { scheduler } from 'node:timers/promises'
+@@ -1521,6 +1521,134 @@ describe('registry-global session unpin', () => {
    })
  })
  

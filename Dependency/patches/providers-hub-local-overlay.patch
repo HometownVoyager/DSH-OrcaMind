@@ -1,8 +1,9 @@
-#> dsh-providers-hub 本地净差(本地提交+工作区改动 vs 上游 origin/master, 2026-11-29 自 87e2ea3e 重导出)
-#> 内容: 豆包档位判据(79df25c6) + magicrew 目录退避(6becd459) + qoder/model-queue 增强与三份测试 + qoder 笔记路径修正
-#> 重放: git -C Plugins/dsh-providers-hub apply ../Dependency/patches/providers-hub-local-overlay.patch (置于上游之上)
+#> dsh-providers-hub 本地净差(本地已提交 master vs 上游 origin/master, 2026-12-05 自 efacf836 重导出)
+#> 内容: 豆包档位判据(79df25c6) + magicrew 目录退避(6becd459) + qoder/model-queue 增强(P0-B 封顶判据)与三份测试 + qoder 笔记
+#> 重放: git -C Plugins/dsh-providers-hub apply ../Dependency/patches/providers-hub-local-overlay.patch (置于上游 efacf836 之上)
+#> 注意: 不含工作区未提交的 WIP(另见同目录 providers-hub-wip-*.patch 快照)。本地提交演进后须重导出。
 diff --git a/docs/agent-notes/providers-qoder.md b/docs/agent-notes/providers-qoder.md
-index ff8ed634..fc3d1c0d 100644
+index c4f12aa1..f71e5261 100644
 --- a/docs/agent-notes/providers-qoder.md
 +++ b/docs/agent-notes/providers-qoder.md
 @@ -843,6 +843,125 @@ Qoder 服务端按**设备指纹**（`Cosy-MachineToken` + `Cosy-MachineType`）
@@ -122,7 +123,7 @@ index ff8ed634..fc3d1c0d 100644
 +
 +| 证据 | 位置 |
 +|---|---|
-+| 诊断报告（含 §2.1 真实帧 / §4 复现矩阵） | `Others/Reports/qoder-no-response-diagnosis.md` |
++| 诊断报告（含 §2.1 真实帧 / §4 复现矩阵） | `Reports/qoder-no-response-diagnosis.md` |
 +| 会话证据（`before headers`） | `session-7efe210e` |
 +| 判据实现 | `src/model-queue.ts` 的 `isServiceUnavailable` / `queueFacts` / `QueueInfo.subCode` |
 +| 适配器接线 | `src/qoder-adapter.ts` 的 `resolveHeaderTimeoutMs` / `sendEncrypted` / `waitForQueue` / 两处 `serviceAvailable` 分支 |
@@ -132,10 +133,10 @@ index ff8ed634..fc3d1c0d 100644
  
  ### 报障
 diff --git a/src/doubao-upstream.ts b/src/doubao-upstream.ts
-index 1d294e75..aa165b65 100644
+index 2aebb123..fa582a9b 100644
 --- a/src/doubao-upstream.ts
 +++ b/src/doubao-upstream.ts
-@@ -369,7 +369,9 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
+@@ -375,7 +375,9 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
      readonly contextWindow: number | undefined
    }
    const found = new Map<string, Appearance[]>()
@@ -146,7 +147,7 @@ index 1d294e75..aa165b65 100644
      if (Array.isArray(node)) {
        for (const item of node) visit(item, menuMode, reasoningEnabled)
        return
-@@ -377,7 +379,16 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
+@@ -383,7 +385,16 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
      if (typeof node !== 'object' || node === null) return
      const record = node as Record<string, unknown>
      const mode = doubaoModeId(record.mode_id) ?? menuMode
@@ -164,7 +165,7 @@ index 1d294e75..aa165b65 100644
      const key = record.model_item_key
      if ((typeof key === 'string' || typeof key === 'number') && key !== '') {
        const id = String(key)
-@@ -387,7 +398,7 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
+@@ -393,7 +404,7 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
          tags: doubaoTagList(record.tag_list),
          menuMode: mode,
          defaultMode: doubaoModeId(record.default_mode),
@@ -173,7 +174,7 @@ index 1d294e75..aa165b65 100644
          // ★★ 上游的窗口总量（issue #200）：此前整个字段被丢弃。
          contextWindow: doubaoTotalWindowSize(record.model_extra_params),
        })
-@@ -411,9 +422,12 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
+@@ -417,9 +428,12 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
      // Prefer an unambiguous default present in the menu. On conflict, avoid task billing if chat exists.
      const modeId = preferred !== undefined && modes.has(preferred) ? preferred : modes.has('1') || !modes.has('3') ? '1' : '3'
      const chosen = candidates.filter((row) => modeOf(row) === modeId)
@@ -190,10 +191,10 @@ index 1d294e75..aa165b65 100644
      return {
        key,
 diff --git a/src/magicrew-adapter.ts b/src/magicrew-adapter.ts
-index f172ed8c..e3e437fc 100644
+index 17cf2a10..7932eb26 100644
 --- a/src/magicrew-adapter.ts
 +++ b/src/magicrew-adapter.ts
-@@ -188,6 +188,22 @@ function magicrewNonStreamError(text: string): LlmError {
+@@ -193,6 +193,22 @@ function magicrewNonStreamError(text: string): LlmError {
    return new LlmError(`超级麦吉返回了非流式响应：${text.slice(0, 200)}`, 'SERVER')
  }
  
@@ -215,8 +216,8 @@ index f172ed8c..e3e437fc 100644
 +
  export class MagicrewAdapter extends LlmAdapter {
    private readonly product: MagicrewProduct
-   private readonly fetchImpl: typeof fetch
-@@ -206,6 +222,8 @@ export class MagicrewAdapter extends LlmAdapter {
+   private readonly explicitFetchImpl: typeof fetch | undefined
+@@ -214,6 +230,8 @@ export class MagicrewAdapter extends LlmAdapter {
    private catalogAt = 0
    /** 上次**失败**的时间戳（负缓存用；0 = 从未失败）。 */
    private catalogFailedAt = 0
@@ -225,7 +226,7 @@ index f172ed8c..e3e437fc 100644
    private catalogInFlight: Promise<readonly MagicrewCatalogModel[]> | undefined
  
    constructor(options: MagicrewAdapterOptions = {}) {
-@@ -244,6 +262,7 @@ export class MagicrewAdapter extends LlmAdapter {
+@@ -255,6 +273,7 @@ export class MagicrewAdapter extends LlmAdapter {
            //    「强制刷新」会被负缓存挡住 ⇒ 后台刷新器与用户点刷新**静默空转**。
            this.catalogAt = 0
            this.catalogFailedAt = 0
@@ -233,7 +234,7 @@ index f172ed8c..e3e437fc 100644
            await this.loadModels()
          },
        },
-@@ -592,6 +611,8 @@ export class MagicrewAdapter extends LlmAdapter {
+@@ -613,6 +632,8 @@ export class MagicrewAdapter extends LlmAdapter {
    }
  
    private async loadModels(): Promise<readonly MagicrewCatalogModel[]> {
@@ -242,7 +243,7 @@ index f172ed8c..e3e437fc 100644
      // ⚠️⚠️ **读驱动 TTL（20 分钟）**：`isCatalogFreshFor` 是**唯一**判据
      //    （`model-catalog.ts`），它比 `isCatalogFresh` 多一条**正交**的
      //    「用户主动失效」腿 —— 用户刚在 Jet Hub 改设置就该立刻重拉，
-@@ -607,8 +628,9 @@ export class MagicrewAdapter extends LlmAdapter {
+@@ -628,8 +649,9 @@ export class MagicrewAdapter extends LlmAdapter {
      //    （一次上游抖动 ⇒ 整段对话里每轮都多一次超时请求）。
      //    成功时 `catalogFailedAt` 会被清零，故正常路径不受影响；
      //    `refresh()` 会同时清零两个时间戳 ⇒ 用户/后台刷新**随时**能越过退避。
@@ -253,7 +254,7 @@ index f172ed8c..e3e437fc 100644
        return this.remote ?? this.staticModels()
      }
      // 并发去重：多个入口同时 listModels 只发一次。
-@@ -661,10 +683,28 @@ export class MagicrewAdapter extends LlmAdapter {
+@@ -682,10 +704,28 @@ export class MagicrewAdapter extends LlmAdapter {
      // ⚠️ 两条腿都没拿到 ⇒ 记失败时间戳（`loadModels` 的负缓存据此退避）。
      //    **不覆盖** `catalogAt`：上一次成功的时间戳仍然有效，
      //    只是被负缓存压在后面不再发请求。
@@ -282,7 +283,7 @@ index f172ed8c..e3e437fc 100644
    /**
     * 拉一次倍率表（products/model-points）并缓存。
     * 失败静默：倍率是装饰性信息，让它的失败冒泡会让整份目录回退到静态表。
-@@ -694,5 +734,6 @@ export class MagicrewAdapter extends LlmAdapter {
+@@ -715,5 +755,6 @@ export class MagicrewAdapter extends LlmAdapter {
      this.remote = models
      this.catalogAt = this.nowImpl()
      this.catalogFailedAt = 0
@@ -420,10 +421,10 @@ index 9c8ba552..7f6e42dc 100644
 +  return parts.join('，')
 +}
 diff --git a/src/qoder-adapter.ts b/src/qoder-adapter.ts
-index 9d9e9efc..93400807 100644
+index 4147eb9f..4b8f57a3 100644
 --- a/src/qoder-adapter.ts
 +++ b/src/qoder-adapter.ts
-@@ -78,10 +78,13 @@ import {
+@@ -80,10 +80,13 @@ import {
    QUEUE_BUSINESS_CODE,
    QUEUE_MAX_ATTEMPTS,
    QUEUE_MAX_DELAY_MS,
@@ -437,7 +438,7 @@ index 9d9e9efc..93400807 100644
    parseQueueError,
    queueDelayMs,
    type QueueInfo,
-@@ -118,8 +121,11 @@ export {
+@@ -120,8 +123,11 @@ export {
    QUEUE_BUSINESS_CODE as QODER_QUEUE_CODE,
    QUEUE_MAX_ATTEMPTS as QODER_QUEUE_MAX_ATTEMPTS,
    QUEUE_MAX_DELAY_MS as QODER_QUEUE_MAX_DELAY_MS,
@@ -449,7 +450,7 @@ index 9d9e9efc..93400807 100644
    looksLikeBillingError,
    nextUtc8DayStartMs,
    parseQueueError as parseQoderQueueError,
-@@ -499,18 +505,41 @@ export function qoderEffortsFor(model: QoderFallbackModel): string[] {
+@@ -501,18 +507,41 @@ export function qoderEffortsFor(model: QoderFallbackModel): string[] {
    return efforts
  }
  
@@ -494,7 +495,7 @@ index 9d9e9efc..93400807 100644
  }
  
  /**
-@@ -601,6 +630,19 @@ function queueInfoOf(error: ModelQueuedError): QoderQueueInfo {
+@@ -603,6 +632,19 @@ function queueInfoOf(error: ModelQueuedError): QoderQueueInfo {
    return error.queueInfo as QoderQueueInfo
  }
  
@@ -514,7 +515,7 @@ index 9d9e9efc..93400807 100644
  
  /**
   * 把 DSH 的工具 schema 映射成加密端点认的 `tools[]`。
-@@ -786,6 +828,40 @@ function resolveChunkTimeoutMs(): number {
+@@ -788,6 +830,40 @@ function resolveChunkTimeoutMs(): number {
    return Number.parseInt(process.env.DSH_QODER_SSE_CHUNK_TIMEOUT_MS ?? '', 10) || 120_000
  }
  
@@ -555,7 +556,7 @@ index 9d9e9efc..93400807 100644
  /**
   * 单次原生搜索请求的预算（毫秒）。
   *
-@@ -2285,6 +2361,47 @@ export class QoderAdapter extends LlmAdapter {
+@@ -2287,6 +2363,47 @@ export class QoderAdapter extends LlmAdapter {
          const queueInfo = parseQoderQueueError(errorText)
  
          if (queueInfo !== undefined) {
@@ -603,7 +604,7 @@ index 9d9e9efc..93400807 100644
            // ⚠️⚠️ **排队等待期间必须先让出并发名额**（2026-11-15 审计 P1）。
            //
            // `using slot` 与 `waitForQueueFrames`（最长 `DSH_QODER_QUEUE_TIMEOUT_MS`，
-@@ -2410,11 +2527,35 @@ export class QoderAdapter extends LlmAdapter {
+@@ -2412,11 +2529,35 @@ export class QoderAdapter extends LlmAdapter {
              await decoded.body?.cancel().catch(() => {})
              if (emitted && error instanceof ModelQueuedError) throw error
              if (error instanceof ModelQueuedError) {
@@ -640,7 +641,7 @@ index 9d9e9efc..93400807 100644
                  ++queueAttempts,
                  queueDeadline,
                  options,
-@@ -2689,6 +2830,10 @@ export class QoderAdapter extends LlmAdapter {
+@@ -2691,6 +2832,10 @@ export class QoderAdapter extends LlmAdapter {
      maxAttempts: number,
      retryAfterHeaderMs: number | undefined,
    ): AsyncGenerator<StreamChunk, void, undefined> {
@@ -651,7 +652,7 @@ index 9d9e9efc..93400807 100644
      /**
       * ⚠️ 模式只解析**一次**：同一次等待里读两遍 `process.env` 是 TOCTOU —— 两次
       * 调用之间环境变量被改过，就会出现「按 `fast` 判定、按 `visible` 分支执行」
-@@ -2748,16 +2893,27 @@ export class QoderAdapter extends LlmAdapter {
+@@ -2750,16 +2895,27 @@ export class QoderAdapter extends LlmAdapter {
      // 而同一毫秒内 `Date.now() > now + 0` 为 **false**，会让它**先等一次**才
      // 超时 —— 那与「0 = 不等待」的语义不符（单测专门守这一点）。
      if (Date.now() + totalMs >= deadline) {
@@ -682,7 +683,7 @@ index 9d9e9efc..93400807 100644
      }
      warnQueue(totalMs)
      if (mode === 'visible') {
-@@ -2812,8 +2968,9 @@ export class QoderAdapter extends LlmAdapter {
+@@ -2814,8 +2970,9 @@ export class QoderAdapter extends LlmAdapter {
          await this.sleep(slice, options.signal)
          remaining -= slice
          // ⚠️ 这次检查**不是**循环条件的重复：它检测的是「**等待期间**被中止」。
@@ -693,7 +694,7 @@ index 9d9e9efc..93400807 100644
          }
          // 空串 `text-delta`：消费端是 `content += ''`，不改动正文与用量，
          // 只是让 SSE 通道上真的有字节流过（这就是本档的全部意义）。
-@@ -2829,7 +2986,7 @@ export class QoderAdapter extends LlmAdapter {
+@@ -2831,7 +2988,7 @@ export class QoderAdapter extends LlmAdapter {
      // `false` 而报「无重叠」—— 故经**不透明函数**读取，避免静态收窄掩盖
      // 这个真实场景（`await` 之后状态可能已变）。
      if (isAborted(options.signal)) {
@@ -702,10 +703,44 @@ index 9d9e9efc..93400807 100644
      }
      // ⚠️ 排队**不刷新凭据**、不换账号：它与认证和额度都无关。
    }
-@@ -2871,15 +3028,84 @@ export class QoderAdapter extends LlmAdapter {
+@@ -2873,61 +3030,83 @@ export class QoderAdapter extends LlmAdapter {
      //    载荷里（签名覆盖 payload + key + date + body + path），且只补缺失，
      //    所以不会碰 `Authorization` 里的 `Bearer COSY.<载荷>.<签名>`。
      applyQoderAlignmentHeaders(headers)
+-    /**
+-     * ★★★ **响应头阶段必须有超时**（GitHub #191「重试后无限等待」）。
+-     *
+-     * ## 缺陷
+-     *
+-     * 本方法原先只透传 `options.signal`。而 `consumeOpenAiSse` 的两个预算
+-     * （`firstTokenTimeoutMs` / `chunkTimeoutMs`，默认各 120s）**都在拿到 `Response`
+-     * 之后**才生效 —— 它们包的是 `response.body` 的读取。
+-     *
+-     * ⇒ 上游**收下请求却不回响应头**时，`await fetcher(...)` 会一直挂着：
+-     *   既没有 first-token 计时器（还没进读取循环），也没有任何其它预算。
+-     *   用户看到的就是「重试发出去了 → 一直『深度求索中……x分x秒』」，
+-     *   直到宿主自己的工具超时或用户手动取消。
+-     *
+-     * ## 修法
+-     *
+-     * 给**fetch 这一步**单独一个 `AbortSignal`，预算复用 `firstTokenTimeoutMs`
+-     * （语义一致：都是「多久还没收到任何东西就算超时」）。
+-     *
+-     * ⚠️⚠️ 必须**只作用于 fetch**：undici 会把请求的 signal 也绑到响应体上，
+-     * 若直接用 `AbortSignal.timeout(...)` 长期挂在那里，**流到一半会被它掐断**
+-     * （比如 5 分钟的长回复）。所以用独立 controller + `finally` 里 `clearTimeout`，
+-     * 拿到响应头后该 controller **再也不会 abort** ⇒ 响应体不受影响。
+-     */
+-    const headerBudgetMs = resolveFirstTokenTimeoutMs()
+-    const headerController = new AbortController()
+-    const headerTimer = setTimeout(() => {
+-      headerController.abort()
+-    }, headerBudgetMs)
+-    // `unref()`：不因为这一个计时器拖住进程退出。
+-    ;(headerTimer as unknown as { unref?: () => void }).unref?.()
+-    const headerSignal = options.signal === undefined
+-      ? headerController.signal
+-      : AbortSignal.any([options.signal, headerController.signal])
 +
 +    // ⚠️⚠️ **响应头必须有自己的 deadline**（诊断报告 P0-A，真实缺陷）：
 +    // 上游「接受连接但不回响应头」时 `fetch` **永不 settle**，而
@@ -751,14 +786,13 @@ index 9d9e9efc..93400807 100644
 +      }
 +      options.signal.addEventListener('abort', onCallerAbort, { once: true })
 +    }
-+
      try {
 -      return await fetcher(request.url, {
 +      const response = await fetcher(request.url, {
          method: 'POST',
          headers,
          body: request.body,
--        signal: options.signal,
+-        signal: headerSignal,
 +        signal: controller.signal,
        })
 +      // ⚠️ 响应头已收到：立即清除响应头超时定时器，绝不能让它泄漏并掐断后续的 response.body 流！
@@ -768,6 +802,12 @@ index 9d9e9efc..93400807 100644
 +      }
 +      return response
      } catch (error) {
+-      /**
+-       * 头阶段超时：`options.signal` **没被取消**，但我们的 controller 触发过 ⇒
+-       * 归成明确的 TIMEOUT，而不是让它以裸 `AbortError` 漏上去（那会被上面
+-       * `isTransportError` 判成不明传输错误，或更糟：被当成用户主动取消而静默）。
+-       */
+-      if (headerController.signal.aborted && options.signal?.aborted !== true) {
 +      if (timer !== undefined) {
 +        clearTimeout(timer)
 +        timer = undefined
@@ -776,20 +816,22 @@ index 9d9e9efc..93400807 100644
 +      // 为真，此时原样抛出 —— 绝不能改写成 TIMEOUT，否则「用户主动停止」
 +      // 会被报成「上游超时」，且 TIMEOUT 在宿主 `DEFAULT_RETRYABLE_CODES` 里
 +      // ⇒ 会**白重试 5 次**，用户点了停止却还在跑。
-       if (options.signal?.aborted) throw error
++      if (options.signal?.aborted) throw error
 +      // 响应头超时：定时器在 fetcher 结算前到期
 +      if (headerTimedOut) {
-+        throw new LlmError(
+         throw new LlmError(
+-          `qoder: 等待响应头超时（${Math.round(headerBudgetMs / 1000)}s 内未收到任何响应头）`,
 +          `${this.product.id}: 响应头超时（${headerTimeoutMs}ms 内未收到上游响应头；`
 +          + '上游可能接受了连接但不再响应。可调 DSH_QODER_HEADER_TIMEOUT_MS）',
-+          'TIMEOUT',
-+          { cause: error as Error },
-+        )
-+      }
+           'TIMEOUT',
+           { cause: error as Error },
+         )
+       }
+-      if (options.signal?.aborted) throw error
        if (isTransportError(error)) {
          /**
           * ⚠️ 文案必须带**沿 `cause` 链的可操作信息**（issue IKR5ZD）：
-@@ -2889,7 +3115,7 @@ export class QoderAdapter extends LlmAdapter {
+@@ -2937,7 +3116,7 @@ export class QoderAdapter extends LlmAdapter {
           * ⚠️ `cause` 仍原样挂上（`transportErrorDetail` 只影响 message）——
           * 上层若想程序化取原始错误，链路不能断。
           */
@@ -923,7 +965,7 @@ index 1e7ad2b4..c60d3acf 100644
  
  describe('MagicrewAdapter.stream SSE（共享 consumeOpenAiSse）', () => {
 diff --git a/tests/unit/qoder-adapter.spec.ts b/tests/unit/qoder-adapter.spec.ts
-index ff1fe118..d2e4b3ac 100644
+index 54dd62d5..0cff683d 100644
 --- a/tests/unit/qoder-adapter.spec.ts
 +++ b/tests/unit/qoder-adapter.spec.ts
 @@ -8,11 +8,14 @@ import {

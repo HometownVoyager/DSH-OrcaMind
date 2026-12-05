@@ -8,7 +8,8 @@
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./icon": "./icon.png"
   },
   "dsh": {
     "bundle": {
@@ -37,7 +38,8 @@
     "README.md",
     "README.zh.md",
     "LICENSE",
-    "assets"
+    "assets",
+    "icon.png"
   ],
   "bin": {
     "antigravity-login": "bin/antigravity-login.mjs"
@@ -64,11 +66,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/LiZhenNet/dsh-antigravity.git"
+    "url": "git+https://github.com/HometownVoyager/dsh-antigravity.git"
   },
-  "homepage": "https://github.com/LiZhenNet/dsh-antigravity#readme",
+  "homepage": "https://github.com/HometownVoyager/dsh-antigravity#readme",
   "bugs": {
-    "url": "https://github.com/LiZhenNet/dsh-antigravity/issues"
+    "url": "https://github.com/HometownVoyager/dsh-antigravity/issues"
   },
   "dependencies": {
     "undici": "^8.13.1"
